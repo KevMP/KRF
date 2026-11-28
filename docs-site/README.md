@@ -43,6 +43,24 @@ Explain ownership and lifecycle in guides; keep signatures, data shapes, events
 and failure behavior in API pages. Cross-link systems where an interaction matters.
 Planned capabilities belong in the charter, not in examples of shipped APIs.
 
+## Tutorial companion files
+
+`static/tutorial/companion/` holds the tutorial game's source and editable effect
+recipes. Tutorial pages use ordinary Markdown code fences so they can also be
+read directly on GitHub. When a companion module shown in a chapter changes,
+update that chapter's code block from the same file before rebuilding the ZIP.
+
+After changing companion files, rebuild the downloadable ZIP from the repository
+root:
+
+```powershell
+Compress-Archive -Path docs-site/static/tutorial/companion/src,docs-site/static/tutorial/companion/tests,docs-site/static/tutorial/companion/README.md -DestinationPath docs-site/static/tutorial/companion.zip -Force
+```
+
+Keep KRF itself out of the companion. The setup chapter pins the source revision
+needed for the Presentation preview. Validate companion changes in a generated
+game project using that runtime, in addition to the docs build and type check.
+
 ## Deployment
 
 `.github/workflows/docs-deploy.yml` deploys the site when documentation changes

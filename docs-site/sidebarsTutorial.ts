@@ -8,7 +8,9 @@ const sidebars: SidebarsConfig = {
     'meditate',
     'break-through',
     'show-realms',
-    'join-a-sect',
+    'training-ground',
+    'learn-attacks',
+    'animate-attacks',
     'test-the-game',
   ],
 };

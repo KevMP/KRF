@@ -125,4 +125,4 @@ Press Play and hold F while Qi is below 100. You should see `Meditating` beside 
 
 ## Next
 
-We'll give players a reason to save Qi: a [breakthrough](./break-through) to a higher realm.
+We'll give players a reason to save Qi: a [breakthrough](./break-through.md) to a higher realm.
