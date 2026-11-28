@@ -209,4 +209,4 @@ Try R before Qi is full; it shouldn't start an attempt. Then refill Qi, hold R a
 
 ## Next
 
-Our Cultivation Controller now tracks the realm on the server. In [Show realms to everyone](./show-realms), we'll replicate it to clients.
+Our Cultivation Controller now tracks the realm on the server. In [Show realms to everyone](./show-realms.md), we'll replicate it to clients.

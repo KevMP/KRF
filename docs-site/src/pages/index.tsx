@@ -9,7 +9,9 @@ const chapters = [
   {title: 'Meditate', to: '/tutorial/meditate'},
   {title: 'Break through', to: '/tutorial/break-through'},
   {title: 'Show realms to everyone', to: '/tutorial/show-realms'},
-  {title: 'Join a sect', to: '/tutorial/join-a-sect'},
+  {title: 'Prepare a training ground', to: '/tutorial/training-ground'},
+  {title: 'Learn two attacks', to: '/tutorial/learn-attacks'},
+  {title: 'Animate the attacks', to: '/tutorial/animate-attacks'},
   {title: 'Test the game', to: '/tutorial/test-the-game'},
 ];
 
