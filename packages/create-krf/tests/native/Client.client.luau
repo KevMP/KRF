@@ -145,11 +145,9 @@ local function watch(payload: { actorIds: { string } }): ()
 	assertControlsOwnView()
 end
 
-local function press(payload: { hold: number }): ()
+local function press(payload: { hold: number, expectGlow: boolean? }): ()
 	assertControlsOwnView()
 	local view: KRF.ActorView = ownView()
-	local route = actions.GetEffectiveRoute(view, SLOT_ROUTE)
-	local equipped = route ~= nil and route.status == "Mapped"
 
 	local container: Instance = localPlayer:WaitForChild("PlayerScripts"):WaitForChild("KRFInputs", TIMEOUT) :: Instance
 	local action: Instance = (container:WaitForChild("Gameplay", TIMEOUT) :: Instance):WaitForChild(
@@ -167,7 +165,7 @@ local function press(payload: { hold: number }): ()
 		driver:Destroy()
 	end)
 
-	if equipped then
+	if payload.expectGlow ~= false then
 		waitFor("the predicted Focus glow", function()
 			local model = view:GetModel()
 			local glow = if model ~= nil then model:FindFirstChild("FocusGlow") else nil
@@ -182,7 +180,7 @@ local function unequip(payload: { hold: number }): ()
 	) :: any
 
 	loadout.Equip(SLOT, nil)
-	press(payload)
+	press({ hold = payload.hold, expectGlow = false })
 	task.wait(payload.hold + 1)
 	loadout.Equip(SLOT, "Focus")
 end
