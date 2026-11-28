@@ -10,15 +10,9 @@ description: Learn KRF by building a Chinese cultivation game.
 
 In this tutorial, you'll build a Chinese cultivation game with KRF. Players will be able to gather Qi by meditating and spend it on attempts to reach a higher realm of cultivation. A successful breakthrough will increase how much Qi their character can hold.
 
-Players will learn both Flame Palm and Frost Wave. Flame Palm will strike one training dummy and leave it burning. Frost Wave will hit a wider group and briefly slow them. You'll give each attack a cast animation, predict its cast and cosmetic hit effects, and show damage numbers after the server confirms a hit.
+Players will learn both Flame Palm and Frost Wave. Flame Palm will strike an enemy and burn them. Frost Wave will hit a wider group and briefly slow them. You'll give each attack a cast animation, predict its cast and cosmetic hit effects, and show damage numbers after the server confirms a hit.
 
 The [companion files](../../static/tutorial/companion.zip) include the finished game source and editable effect recipes. The chapters introduce those files when you need them. You won't need to make an animation or particle effect before you can follow along.
-
-:::note Presentation source preview
-
-The new attack chapters use the Presentation-enabled source build. The starter currently pins KRF `0.2.1`, which predates these APIs. Follow the source setup in [Create a KRF project](./create-the-project.md#use-the-presentation-enabled-source) before adding the attacks.
-
-:::
 
 ## Chapters
 
