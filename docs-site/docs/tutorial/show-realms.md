@@ -198,4 +198,4 @@ Then start a local server with two players from Studio's Test tab. Break through
 
 ## Next
 
-In [Prepare a training ground](./training-ground.md), we'll give players targets for two Qi-powered attacks.
+In [Learn two attacks](./learn-attacks.md), you'll spend Qi on Flame Palm and Frost Wave.

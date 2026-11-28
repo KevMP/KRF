@@ -1,7 +1,7 @@
 ---
 title: Test the game
-sidebar_label: 8. Test the game
-sidebar_position: 9
+sidebar_label: 7. Test the game
+sidebar_position: 8
 description: Test realm progression and attack behavior, then check code quality, multiplayer startup and predicted effects.
 ---
 
@@ -150,7 +150,7 @@ It won't press the ability buttons or confirm attack damage. Keep using the earl
 
 Start a local server with two clients and repeat the attack checks from [Animate the attacks](./animate-attacks.md#try-it). Confirm that both players see casts and impacts, while only the server changes Health. Add network latency and check that neither the local cast nor a matching predicted impact is replayed when its authoritative message arrives. Damage labels should appear only from the confirmed Hint.
 
-Remove a dummy while its effects are active, reset a character during a cast and try a rejected request with too little Qi. Effects must clean up, and the new character must receive its controls. A player joining while a dummy is Burning should see the current aura without replaying its old impact burst.
+Remove an enemy while its effects are active, reset a character during a cast and try a rejected request with too little Qi. Effects must clean up, and the new character must receive its controls. A player joining while an enemy is Burning should see the current aura without replaying its old impact burst.
 
 ## Where to go from here
 

@@ -6,7 +6,7 @@ local ActionRequests = require(ReplicatedStorage.Shared.ActionRequests)
 local Actions = require(script.Parent.Actions)
 local Controllers = require(script.Parent.Controllers)
 local ReplicationDomains = require(script.Parent.ReplicationDomains)
-local Dummies = require(script.Parent.Dummies)
+local EnemyActors = require(script.Parent.EnemyActors)
 local Hints = require(script.Parent.Hints)
 local PlayerActors = require(script.Parent.PlayerActors)
 local Properties = require(script.Parent.Properties)
@@ -31,4 +31,4 @@ if not started then
 end
 
 PlayerActors.Start()
-Dummies.Start()
+EnemyActors.Start()

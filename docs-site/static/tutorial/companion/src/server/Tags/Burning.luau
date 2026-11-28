@@ -9,8 +9,11 @@ local definition: KRF.TagDefinition = {
 	defaultDuration = Techniques.BURN_DURATION,
 	tickInterval = 1,
 	onTick = function(actor: KRF.Actor, _deltaTime: number): ()
-		local resources = actor:GetController("ResourceController") :: KRF.ResourceController
-		resources:Drain("Health", Techniques.BURN_DAMAGE)
+		local model = actor.model
+		local humanoid = if model ~= nil then model:FindFirstChildOfClass("Humanoid") else nil
+		if humanoid ~= nil and humanoid.Health > 0 then
+			humanoid:TakeDamage(Techniques.BURN_DAMAGE)
+		end
 	end,
 }
 return definition

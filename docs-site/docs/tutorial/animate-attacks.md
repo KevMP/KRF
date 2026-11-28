@@ -1,13 +1,13 @@
 ---
 title: Animate the attacks
-sidebar_label: 7. Animate the attacks
-sidebar_position: 8
+sidebar_label: 6. Animate the attacks
+sidebar_position: 7
 description: Add predicted casts and cosmetic impacts, KRF animation playback, preloaded effects and confirmed damage numbers.
 ---
 
 # Animate the attacks
 
-Your attacks can already damage a dummy. Let's make an eligible cast visible as soon as the player presses and predict its cosmetic impact when it reaches a target. The server will confirm the damage before we show a damage number.
+Your attacks can already damage an enemy. Let's make an eligible cast visible as soon as the player presses and predict its cosmetic impact when it reaches a target. The server will confirm the damage before we show a damage number.
 
 We'll use [Presentation](/reference/presentation/guide) to own the visuals, `KRF.Animations.Play` to play a cast animation and `KRF.Assets.Preload` to fetch the content early. The server's attack timer will keep deciding when damage happens.
 
@@ -18,9 +18,9 @@ Copy these files from the companion into your project:
 | File | What it supplies |
 | --- | --- |
 | `src/client/utils/TechniqueEffects.luau` | Editable Flame and Frost particle templates, cast waves, predicted impact bursts and confirmed damage labels. |
-| `src/client/utils/TechniqueTargets.luau` | Projects living dummy ActorViews into the shared hit geometry for local cosmetic prediction. |
+| `src/client/utils/TechniqueTargets.luau` | Projects living enemy ActorViews into the shared hit geometry for local cosmetic prediction. |
 | `src/client/utils/StatusEffects.luau` | An aura that follows its Actor's Model and releases itself with the Presentation. |
-| `src/client/Flinch.luau` | A brief joint reaction for a struck R15 dummy, with cleanup that respects a newer reaction. |
+| `src/client/Flinch.luau` | A brief joint reaction for a struck R15 enemy, with cleanup that respects a newer reaction. |
 
 The effect templates are built from ordinary Roblox Instances and built-in content paths. You can run them without importing a particle model or publishing your own textures.
 
@@ -147,7 +147,7 @@ Each policy names the payload fields used to match the authoritative Hint to a p
 },
 ```
 
-When the predicted cast reaches its windup, the recipe checks nearby dummy ActorViews with the shared geometry. For each target it calls:
+When the predicted cast reaches its windup, the recipe checks nearby enemy ActorViews with the shared geometry. For each target it calls:
 
 ```lua
 ctx:PredictHint(technique.id .. ".Impact", target)
@@ -176,7 +176,7 @@ local definition: KRF.PresentationDefinition = {
 return definition
 ```
 
-The impact recipe emits particles, plays a sound and flinches the dummy. Its short lifetime gives the burst time to finish before cleaning up. The cast animation and the cosmetic impact can both start before their server confirmations.
+The impact recipe emits particles, plays a sound and flinches the enemy. Its short lifetime gives the burst time to finish before cleaning up. The cast animation and the cosmetic impact can both start before their server confirmations.
 
 The separate `FlamePalmDamage` and `FrostWaveDamage` definitions listen to the same Hints without `predict = true`. They show the actual `Damage` from the server's payload only after confirmation. A speculative spark must never be presented as confirmed damage. See the [Hint prediction guide](/reference/presentation/guide#show-the-hit-before-the-server-confirms-it) for matching limits and the cases where timing can still produce a second visual.
 
@@ -243,9 +243,9 @@ Preloading is best effort. A failed fetch must leave the server's attack and the
 
 ## Try it
 
-Restart Play. With enough Qi, press Q while facing a dummy. You should see an orange cast wave and the cast animation, followed by its predicted cosmetic impact. Confirmed damage and the Burning aura follow the server's hit. Press E to see the wider blue wave and Chilled aura.
+Restart Play. With enough Qi, press Q while facing an enemy. You should see an orange cast wave and the cast animation, followed by its predicted cosmetic impact. Confirmed damage and the Burning aura follow the server's hit. Press E to see the wider blue wave and Chilled aura.
 
-Face away from every dummy and cast again. The cast should still play, while impacts and damage labels stay absent. Spend your Qi, then try another cast: a rejected request must leave no stuck wave, particles or animation.
+Face away from every enemy and cast again. The cast should still play, while impacts and damage labels stay absent. Spend your Qi, then try another cast: a rejected request must leave no stuck wave, particles or animation.
 
 Start a local server with two clients. Both should see casts and impacts. In Studio's network emulation settings, add latency and check that an eligible local cast and its predicted impact begin before confirmation. The matching server messages should not replay those visuals, while a damage label should still wait for the server.
 

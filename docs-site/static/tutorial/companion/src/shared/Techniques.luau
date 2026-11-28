@@ -19,7 +19,6 @@ Techniques.BURN_DAMAGE = 4
 Techniques.BURN_DURATION = 4
 Techniques.CHILL_DURATION = 4
 Techniques.CHILL_MULTIPLIER = 0.5
-Techniques.DUMMY_HEALTH = 200
 Techniques.ANIMATION = "rbxassetid://522635514"
 
 Techniques.FlamePalm = table.freeze({

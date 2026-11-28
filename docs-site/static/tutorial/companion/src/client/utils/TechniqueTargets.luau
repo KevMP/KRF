@@ -7,16 +7,12 @@ local TechniqueReach = require(ReplicatedStorage.Shared.TechniqueReach)
 local TechniqueTargets = {}
 
 function TechniqueTargets.Find(attacker: Model, technique: Techniques.Technique): { KRF.ActorView }
-	local folder = workspace:FindFirstChild("Dummies")
+	local folder = workspace:FindFirstChild("Enemies")
 	local models: { Model } = {}
 	for _, view: KRF.ActorView in KRF.ActorViewRegistry.GetAllActorViews() do
 		local model = view:GetModel()
-		if
-			model ~= nil
-			and folder ~= nil
-			and model.Parent == folder
-			and (view:GetResources():GetCurrent("Health") or 0) > 0
-		then
+		local humanoid = if model ~= nil then model:FindFirstChildOfClass("Humanoid") else nil
+		if model ~= nil and folder ~= nil and model.Parent == folder and humanoid ~= nil and humanoid.Health > 0 then
 			table.insert(models, model)
 		end
 	end

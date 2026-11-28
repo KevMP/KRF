@@ -6,7 +6,6 @@ local RunService = game:GetService("RunService")
 local KRF = require(ReplicatedStorage.Packages.KRF)
 local Realms = require(ReplicatedStorage.Shared.Realms)
 local LocalCharacter = require(script.Parent.LocalCharacter)
-local DummyLabels = require(script.Parent.utils.DummyLabels)
 
 local Hud = {}
 
@@ -68,8 +67,6 @@ function Hud.Start(): ()
 			else "Need more Qi, or the technique is still recovering."
 		clearAt = os.clock() + 3
 	end)
-
-	DummyLabels.Start()
 	KRF.ActorViewRegistry.OnActorViewAdded:Connect(watch)
 	for _, view in KRF.ActorViewRegistry.GetAllActorViews() do
 		watch(view)
@@ -94,7 +91,7 @@ function Hud.Start(): ()
 		local state = if view:GetActions():IsActionActive("Breakthrough")
 			then "Breaking through: keep holding!"
 			elseif view:GetTags():HasTag("Meditating") then "Meditating: +11 Qi / second"
-			else "Face a dummy. Tap Flame or Frost."
+			else "Face an enemy. Press Q or E."
 		panel.Text =
 			`{Realms.NAMES[realm]}  |  Qi {math.floor(resources:GetCurrent("Qi") or 0)}/{resources:GetMax("Qi") or 100}\n{state}\nHold Meditate to refill Qi.`
 		if clearAt > 0 and os.clock() > clearAt then

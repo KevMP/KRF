@@ -21,8 +21,7 @@ The [companion files](../../static/tutorial/companion.zip) include the finished 
 2. [Meditate](./meditate.md)
 3. [Break through](./break-through.md)
 4. [Show realms to everyone](./show-realms.md)
-5. [Prepare a training ground](./training-ground.md)
-6. [Learn two attacks](./learn-attacks.md)
-7. [Animate the attacks](./animate-attacks.md)
-8. [Test the game](./test-the-game.md)
+5. [Learn two attacks](./learn-attacks.md)
+6. [Animate the attacks](./animate-attacks.md)
+7. [Test the game](./test-the-game.md)
 

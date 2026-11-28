@@ -1,13 +1,13 @@
 ---
 title: Learn two attacks
-sidebar_label: 6. Learn two attacks
-sidebar_position: 7
+sidebar_label: 5. Learn two attacks
+sidebar_position: 6
 description: Use Qi to cast Flame Palm and Frost Wave, with server-owned hits, Burning and a temporary slow.
 ---
 
 # Learn two attacks
 
-Let's give your character both techniques. Pressing Q will cast Flame Palm, a focused strike that leaves one target burning. Pressing E will cast Frost Wave, a wider strike that slows the dummies it hits.
+Let's give your character both techniques. Pressing Q will cast Flame Palm, a focused strike that leaves one target burning. Pressing E will cast Frost Wave, a wider strike that slows the enemies it hits.
 
 | Technique | Qi cost | Direct damage | Extra effect | Cooldown |
 | --- | --- | --- | --- | --- |
@@ -15,6 +15,132 @@ Let's give your character both techniques. Pressing Q will cast Flame Palm, a fo
 | Frost Wave | 30 | 18 | Chilled halves movement speed for 4 seconds. | 2 seconds |
 
 The server will decide which targets were hit. The client will request an Action without supplying a target, damage amount or cost.
+
+The starter already includes enemies with regular Humanoids. Their health bars use `Humanoid.Health` and `Humanoid.MaxHealth`; Qi remains a KRF Resource. The supplied world setup registers the enemies as Actors so they can receive Tags and Controllers.
+
+## Set the attack values
+
+Copy `src/shared/Techniques.luau` from the companion into your project:
+
+```lua title="src/shared/Techniques.luau"
+--!strict
+local Techniques = {}
+
+export type Technique = {
+	id: string,
+	cost: number,
+	damage: number,
+	range: number,
+	halfAngle: number,
+	windup: number,
+	recovery: number,
+	cooldown: number,
+	status: string,
+	maxTargets: number,
+	color: Color3,
+}
+
+Techniques.BURN_DAMAGE = 4
+Techniques.BURN_DURATION = 4
+Techniques.CHILL_DURATION = 4
+Techniques.CHILL_MULTIPLIER = 0.5
+Techniques.ANIMATION = "rbxassetid://522635514"
+
+Techniques.FlamePalm = table.freeze({
+	id = "FlamePalm",
+	cost = 20,
+	damage = 24,
+	range = 10,
+	halfAngle = 35,
+	windup = 0.25,
+	recovery = 0.45,
+	cooldown = 1.2,
+	status = "Burning",
+	maxTargets = 1,
+	color = Color3.fromRGB(255, 132, 48),
+}) :: Technique
+
+Techniques.FrostWave = table.freeze({
+	id = "FrostWave",
+	cost = 30,
+	damage = 18,
+	range = 13,
+	halfAngle = 60,
+	windup = 0.35,
+	recovery = 0.45,
+	cooldown = 2,
+	status = "Chilled",
+	maxTargets = 6,
+	color = Color3.fromRGB(104, 218, 255),
+}) :: Technique
+
+return table.freeze(Techniques)
+```
+
+This module keeps prices, damage, ranges and timings in one place. Both attacks will read their settings here, and their client effects will use the same windup times. Changing a visual won't change the server's hit decision.
+
+Flame Palm will strike the nearest enemy within 10 studs and a narrow forward cone. Frost Wave will reach 13 studs and cover a wider cone. We'll implement those checks in the next chapter.
+
+## Connect a movement Property to the rig
+
+Frost will slow its targets by changing a Property. Create `src/server/Properties/MoveSpeed.luau`:
+
+```lua title="src/server/Properties/MoveSpeed.luau"
+--!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local KRF = require(ReplicatedStorage.Packages.KRF)
+
+local definition: KRF.PropertyDefinition = { id = "MoveSpeed", defaultBaseValue = 16, autoAssign = true }
+return definition
+```
+
+A KRF Property doesn't change a Roblox Humanoid on its own. We'll give a Mobility Controller that responsibility. Generate its catalog entry:
+
+```bash
+npm run createController -- --name Mobility --depends-on PropertyController
+```
+
+Replace the generated `src/server/Controllers/Mobility.luau` with:
+
+```lua title="src/server/Controllers/Mobility.luau"
+--!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local KRF = require(ReplicatedStorage.Packages.KRF)
+
+local Mobility: KRF.ControllerDefinition = {
+	key = "Mobility",
+	dependsOn = { "PropertyController" },
+	factory = function(actor: KRF.Actor): KRF.Controller
+		local properties = actor:GetController("PropertyController") :: KRF.PropertyController
+		local model = actor.model
+		local humanoid = if model ~= nil then model:FindFirstChildOfClass("Humanoid") else nil
+		local originalSpeed = if humanoid ~= nil then humanoid.WalkSpeed else 16
+		local function refresh(): ()
+			if humanoid ~= nil then
+				humanoid.WalkSpeed = properties:GetResolvedProperty("MoveSpeed") or originalSpeed
+			end
+		end
+		local connection = properties.OnResolvedPropertyChanged:Connect(function(_, propertyName)
+			if propertyName == "MoveSpeed" then
+				refresh()
+			end
+		end)
+		refresh()
+		return {
+			Destroy = function(): ()
+				connection:Disconnect()
+				if humanoid ~= nil and humanoid.Parent ~= nil then
+					humanoid.WalkSpeed = originalSpeed
+				end
+			end,
+		}
+	end,
+}
+
+return Mobility
+```
+
+The Controller reads the resolved Property, applies it to `WalkSpeed` and observes later changes. Its `Destroy` method disconnects the observer and restores the rig's original speed. The Chilled Tag will only need to supply a multiplier.
 
 ## Leave a target burning
 
@@ -32,14 +158,17 @@ local definition: KRF.TagDefinition = {
 	defaultDuration = Techniques.BURN_DURATION,
 	tickInterval = 1,
 	onTick = function(actor: KRF.Actor, _deltaTime: number): ()
-		local resources = actor:GetController("ResourceController") :: KRF.ResourceController
-		resources:Drain("Health", Techniques.BURN_DAMAGE)
+		local model = actor.model
+		local humanoid = if model ~= nil then model:FindFirstChildOfClass("Humanoid") else nil
+		if humanoid ~= nil and humanoid.Health > 0 then
+			humanoid:TakeDamage(Techniques.BURN_DAMAGE)
+		end
 	end,
 }
 return definition
 ```
 
-The Tag's `onTick` drains the target's Health Resource. `Refresh` renews its duration when Flame Palm hits again; repeated casts won't create separate damage stacks. `Drain` stops at the Resource's minimum.
+The Tag's `onTick` damages the target's Humanoid. `Refresh` renews its duration when Flame Palm hits again; repeated casts won't create separate damage stacks. Qi remains the only Resource used by these abilities.
 
 The callback's `deltaTime` is the Controller step time, so we use a fixed amount for this once-per-second tick. The [Tags guide](/reference/tags/guide) covers duration and ticking behavior in more detail.
 
@@ -70,7 +199,7 @@ Copy `Attacking.luau`, `FlamePalmCooldown.luau` and `FrostWaveCooldown.luau` fro
 
 ## Find targets on the server
 
-Copy `src/shared/TechniqueReach.luau` and `src/server/utils/TechniqueTargets.luau` from the companion. The server helper selects registered, living Actors in the `Dummies` folder. The shared geometry checks range and facing and raycasts to reject targets behind an obstruction. Flame Palm takes the nearest qualifying target; Frost Wave can take several. Later, the client's cosmetic prediction will use that same geometry with its own ActorViews.
+Copy `src/shared/TechniqueReach.luau` and `src/server/utils/TechniqueTargets.luau` from the companion. The server helper selects registered, living Actors with Humanoids in the `Enemies` folder. The shared geometry checks range and facing and raycasts to reject targets behind an obstruction. Flame Palm takes the nearest qualifying target; Frost Wave can take several. Later, the client's cosmetic prediction will use that same geometry with its own ActorViews.
 
 These are game rules written with Roblox's spatial APIs. KRF supplies the Actors, Resource state and Action lifecycle. The shared settings describe our tutorial's two attacks.
 
@@ -96,11 +225,19 @@ local function strike(context: KRF.ActionExecutionContext, technique: Techniques
 	end
 
 	for _, target: KRF.Actor in TechniqueTargets.Find(model, technique) do
-		local resources = target:GetController("ResourceController") :: KRF.ResourceController
+		local targetModel = target.model
+		local humanoid = if targetModel ~= nil then targetModel:FindFirstChildOfClass("Humanoid") else nil
+		if humanoid == nil or humanoid.Health <= 0 then
+			continue
+		end
 		local tags = target:GetController("TagController") :: KRF.TagController
-		local previousHealth = resources:GetCurrent("Health") or 0
-		resources:Drain("Health", technique.damage)
-		if (resources:GetCurrent("Health") or 0) > 0 then
+		local previousHealth = humanoid.Health
+		humanoid:TakeDamage(technique.damage)
+		local damage = previousHealth - humanoid.Health
+		if damage <= 0 then
+			continue
+		end
+		if humanoid.Health > 0 then
 			tags:AddTag(technique.status)
 		end
 
@@ -108,7 +245,7 @@ local function strike(context: KRF.ActionExecutionContext, technique: Techniques
 			KRF.ServerHintRuntime.SendTo(player, technique.id .. ".Impact", target, {
 				attackerId = context.actor:GetId(),
 				sequenceId = context.sequenceId,
-				Damage = previousHealth - (resources:GetCurrent("Health") or 0),
+				Damage = damage,
 			})
 		end
 	end
@@ -147,7 +284,7 @@ Each call to `Define` creates a fresh timer for one activation. KRF spends Qi an
 
 An interrupted Action stops receiving updates. It won't land a delayed hit after being cancelled, and its already-paid cost stays spent. The `landed` flag also prevents a long frame from applying the strike twice.
 
-The hit code drains Health and applies a status to each valid target. It then sends a cosmetic impact Hint, which we'll display in [Animate the attacks](./animate-attacks.md). Gameplay still works if that disposable Hint is lost.
+The hit code calls `Humanoid:TakeDamage()` and applies a status when damage lands on a surviving target. Burning also calls `TakeDamage`, so both attacks respect Roblox ForceFields. It then sends a cosmetic impact Hint, which we'll display in [Animate the attacks](./animate-attacks.md). Gameplay still works if that disposable Hint is lost.
 
 ## Register the two Actions
 
@@ -245,10 +382,10 @@ Keep the rest of the module. Its routes read the Action currently equipped in ea
 
 ## Try it
 
-Gather at least 20 Qi, face a nearby dummy and press Q. After the short windup, its Health should fall by 24, and Burning should begin taking more Health. Press Q again immediately: the cooldown should reject the cast without spending more Qi.
+Gather at least 20 Qi, face a nearby enemy and press Q. After the short windup, its Health should fall by 24, and Burning should begin taking more Health. Press Q again immediately: the cooldown should reject the cast without spending more Qi.
 
-Gather 30 Qi and stand close enough to face two dummies. Press E. Both should lose 18 Health and show Chilled. The server applies their reduced movement speed; these stationary training rigs make the status easiest to see in their labels.
+Gather 30 Qi and stand close enough to face two enemies. Press E. Both should lose 18 Health. Chilled halves their Humanoids' movement speed for four seconds. The next chapter adds a blue aura to make that status visible.
 
-Try a cast with too little Qi, a target behind you and a target outside the attack's range. None should damage a dummy. A defeated target should recover after three seconds.
+Try a cast with too little Qi, a target behind you and a target outside the attack's range. A missed or rejected cast should not damage an enemy. A defeated enemy should be replaced after three seconds.
 
 You can now test the gameplay without an animation. Next, we'll [give the attacks their cast and impact effects](./animate-attacks.md).

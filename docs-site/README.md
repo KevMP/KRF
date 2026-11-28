@@ -50,12 +50,18 @@ recipes. Tutorial pages use ordinary Markdown code fences so they can also be
 read directly on GitHub. When a companion module shown in a chapter changes,
 update that chapter's code block from the same file before rebuilding the ZIP.
 
-After changing companion files, rebuild the downloadable ZIP from the repository
-root:
+After changing companion files, regenerate both downloads from the repository
+root (Node workspace dependencies and Python 3 must be installed):
 
-```powershell
-Compress-Archive -Path docs-site/static/tutorial/companion/src,docs-site/static/tutorial/companion/tests,docs-site/static/tutorial/companion/README.md -DestinationPath docs-site/static/tutorial/companion.zip -Force
+```bash
+npm --prefix docs-site run tutorial:pack
 ```
+
+The packaging command generates `starter.zip` from the current Full template,
+adds the supplied enemy world and its Actor lifecycle helper, and writes
+`companion.zip` from the finished game. Keep the enemy model in
+`static/tutorial/companion/world/Workspace/Enemies.rbxm`. It is a prebuilt R15
+scene asset; the tutorial does not teach rig construction.
 
 Keep KRF itself out of the companion. The setup chapter uses the released Wally
 package and matching npm tools. Validate companion changes in a fresh generated

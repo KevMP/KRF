@@ -20,8 +20,9 @@ local it = JestGlobals.it
 
 local models: { Model } = {}
 local folder: Folder
+local worldEnemies: Instance? = nil
 
-local function register(position: Vector3, dummy: boolean): KRF.Actor
+local function register(position: Vector3, enemy: boolean): KRF.Actor
 	local model = Instance.new("Model")
 	local root = Instance.new("Part")
 	root.Name = "HumanoidRootPart"
@@ -31,8 +32,12 @@ local function register(position: Vector3, dummy: boolean): KRF.Actor
 	root.Parent = model
 	model.PrimaryPart = root
 	local humanoid = Instance.new("Humanoid")
+	humanoid.RequiresNeck = false
+	humanoid.BreakJointsOnDeath = false
+	humanoid.MaxHealth = 200
+	humanoid.Health = 200
 	humanoid.Parent = model
-	model.Parent = if dummy then folder else workspace
+	model.Parent = if enemy then folder else workspace
 	table.insert(models, model)
 	local actor: KRF.Actor = assert(KRF.ActorRuntime.RegisterActor(model))
 	local properties = actor:GetController("PropertyController") :: KRF.PropertyController
@@ -48,6 +53,10 @@ end
 
 local function resourcesOf(actor: KRF.Actor): KRF.ResourceController
 	return actor:GetController("ResourceController") :: KRF.ResourceController
+end
+
+local function humanoidOf(actor: KRF.Actor): Humanoid
+	return (actor.model :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
 end
 
 local function tagsOf(actor: KRF.Actor): KRF.TagController
@@ -74,8 +83,12 @@ describe("attack techniques", function()
 		})
 		expect(started).toBe(true)
 		expect(failure).toBeNil()
+		worldEnemies = workspace:FindFirstChild("Enemies")
+		if worldEnemies ~= nil then
+			worldEnemies.Parent = nil
+		end
 		folder = Instance.new("Folder")
-		folder.Name = "Dummies"
+		folder.Name = "Enemies"
 		folder.Parent = workspace
 	end)
 
@@ -89,6 +102,10 @@ describe("attack techniques", function()
 		end
 		table.clear(models)
 		folder:Destroy()
+		if worldEnemies ~= nil then
+			worldEnemies.Parent = workspace
+			worldEnemies = nil
+		end
 		KRF.Server._ResetForTests()
 	end)
 
@@ -97,15 +114,14 @@ describe("attack techniques", function()
 		local target = register(Vector3.new(0, 5, -6), true)
 		local other = register(Vector3.new(3, 5, -8), true)
 		local actions = actionsOf(attacker)
+		expect(resourcesOf(target):GetCurrent("Health")).toBeNil()
 		local healthChanges: { number } = {}
-		resourcesOf(target).OnResourceChanged:Connect(function(change: KRF.ResourceChange)
-			if change.resourceId == "Health" then
-				table.insert(healthChanges, change.currentNewValue)
-			end
+		humanoidOf(target).HealthChanged:Connect(function(health: number)
+			table.insert(healthChanges, health)
 		end)
 		expect(actions:RequestAction("FlamePalm").accepted).toBe(true)
 		expect(resourcesOf(attacker):GetCurrent("Qi")).toBe(80)
-		expect(resourcesOf(target):GetCurrent("Health")).toBe(200)
+		expect(humanoidOf(target).Health).toBe(200)
 		local retry = actions:RequestAction("FlamePalm")
 		expect(retry.accepted).toBe(false)
 		if not retry.accepted then
@@ -117,7 +133,7 @@ describe("attack techniques", function()
 		end)
 		expect(healthChanges[1]).toBe(176)
 		expect(tagsOf(target):HasTag("Burning")).toBe(true)
-		expect(resourcesOf(other):GetCurrent("Health")).toBe(200)
+		expect(humanoidOf(other).Health).toBe(200)
 		waitFor("the first Burning tick", function(): boolean
 			return #healthChanges >= 2
 		end)
@@ -134,12 +150,12 @@ describe("attack techniques", function()
 			return tagsOf(first):HasTag("Chilled") and tagsOf(second):HasTag("Chilled")
 		end)
 		for _, target in { first, second } do
-			expect(resourcesOf(target):GetCurrent("Health")).toBe(182)
+			expect(humanoidOf(target).Health).toBe(182)
 			expect(tagsOf(target):HasTag("Chilled")).toBe(true)
 			local humanoid = (target.model :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
 			expect(humanoid.WalkSpeed).toBe(8)
 		end
-		expect(resourcesOf(behind):GetCurrent("Health")).toBe(200)
+		expect(humanoidOf(behind).Health).toBe(200)
 		expect(resourcesOf(attacker):GetCurrent("Qi")).toBe(70)
 		waitFor("Chilled to expire", function(): boolean
 			return not tagsOf(first):HasTag("Chilled") and not tagsOf(second):HasTag("Chilled")
@@ -159,7 +175,7 @@ describe("attack techniques", function()
 		task.wait(Techniques.FlamePalm.windup + 0.1)
 		expect(resourcesOf(attacker):GetCurrent("Qi")).toBe(19)
 		expect(tagsOf(attacker):HasTag("FlamePalmCooldown")).toBe(false)
-		expect(resourcesOf(target):GetCurrent("Health")).toBe(200)
+		expect(humanoidOf(target).Health).toBe(200)
 	end)
 
 	it("does not land a strike interrupted during its windup", function()
@@ -173,13 +189,25 @@ describe("attack techniques", function()
 		end
 		assert(actions:InterruptAction(result.sequenceId, "TestInterrupt"))
 		task.wait(Techniques.FlamePalm.windup + 0.1)
-		expect(resourcesOf(target):GetCurrent("Health")).toBe(200)
+		expect(humanoidOf(target).Health).toBe(200)
 		expect(tagsOf(target):HasTag("Burning")).toBe(false)
 		expect(tagsOf(attacker):HasTag("Attacking")).toBe(false)
 		expect(resourcesOf(attacker):GetCurrent("Qi")).toBe(80)
 	end)
 
-	it("excludes targets behind a wall and characters outside the dummy folder", function()
+	it("respects a Humanoid's ForceField without applying Burning", function()
+		local attacker = register(Vector3.new(0, 5, 0), false)
+		local target = register(Vector3.new(0, 5, -6), true)
+		local protection = Instance.new("ForceField")
+		protection.Parent = target.model
+		expect(actionsOf(attacker):RequestAction("FlamePalm").accepted).toBe(true)
+		task.wait(Techniques.FlamePalm.windup + 0.2)
+		expect(humanoidOf(target).Health).toBe(200)
+		expect(tagsOf(target):HasTag("Burning")).toBe(false)
+		expect(resourcesOf(attacker):GetCurrent("Qi")).toBe(80)
+	end)
+
+	it("excludes targets behind a wall and characters outside the enemy folder", function()
 		local attacker = register(Vector3.new(0, 5, 0), false)
 		register(Vector3.new(0, 5, -6), true)
 		register(Vector3.new(3, 5, -6), false)

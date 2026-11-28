@@ -15,11 +15,19 @@ local function strike(context: KRF.ActionExecutionContext, technique: Techniques
 	end
 
 	for _, target: KRF.Actor in TechniqueTargets.Find(model, technique) do
-		local resources = target:GetController("ResourceController") :: KRF.ResourceController
+		local targetModel = target.model
+		local humanoid = if targetModel ~= nil then targetModel:FindFirstChildOfClass("Humanoid") else nil
+		if humanoid == nil or humanoid.Health <= 0 then
+			continue
+		end
 		local tags = target:GetController("TagController") :: KRF.TagController
-		local previousHealth = resources:GetCurrent("Health") or 0
-		resources:Drain("Health", technique.damage)
-		if (resources:GetCurrent("Health") or 0) > 0 then
+		local previousHealth = humanoid.Health
+		humanoid:TakeDamage(technique.damage)
+		local damage = previousHealth - humanoid.Health
+		if damage <= 0 then
+			continue
+		end
+		if humanoid.Health > 0 then
 			tags:AddTag(technique.status)
 		end
 
@@ -27,7 +35,7 @@ local function strike(context: KRF.ActionExecutionContext, technique: Techniques
 			KRF.ServerHintRuntime.SendTo(player, technique.id .. ".Impact", target, {
 				attackerId = context.actor:GetId(),
 				sequenceId = context.sequenceId,
-				Damage = previousHealth - (resources:GetCurrent("Health") or 0),
+				Damage = damage,
 			})
 		end
 	end
