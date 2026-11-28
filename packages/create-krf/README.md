@@ -1,6 +1,6 @@
 # create-krf
 
-Creates a Roblox game project that uses [KRF](https://kevmp.github.io/KRF/) `kevmp/krf@0.2.1`.
+Creates a Roblox game project that uses [KRF](https://kevmp.github.io/KRF/) `kevmp/krf@0.3.0`.
 
 ```bash
 npm create krf@latest

@@ -6,9 +6,9 @@ export const TOOLS_COMMAND = Object.keys(packageJson.bin)[0];
 
 export const TOOLS_VERSION = packageJson.version;
 
-export const KRF_RUNTIME = Object.freeze({ package: "kevmp/krf", version: "0.2.1" });
+export const KRF_RUNTIME = Object.freeze({ package: "kevmp/krf", version: "0.3.0" });
 
-export const SUPPORTED_KRF_VERSIONS = Object.freeze(["0.2.0", "0.2.1"]);
+export const SUPPORTED_KRF_VERSIONS = Object.freeze(["0.2.0", "0.2.1", "0.3.0"]);
 
 export const KRF_VERSIONS_BEFORE_PRESENTATION = Object.freeze(["0.2.0", "0.2.1"]);
 

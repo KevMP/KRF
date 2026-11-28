@@ -37,26 +37,29 @@ const SCENARIOS = {
 			"server/Resources/Energy.luau",
 			"shared/ActionRequests/Focus.luau",
 			"shared/ActionRequests/Guard.luau",
+			"shared/ActionRequirements/Focus.luau",
 		]) {
 			fs.rmSync(path.join(project, "src", file));
 		}
-		for (const file of ["ActionInputPolicies", "Controls", "EnergyDisplay.luau", "LocalCharacter.luau"]) {
+		for (const file of ["ActionInputPolicies", "ActionPredictionPolicies", "Presentations", "Controls", "EnergyDisplay.luau", "LocalCharacter.luau"]) {
 			fs.rmSync(path.join(project, "src", "client", file), { recursive: true });
 		}
 		edit(
 			project,
 			"src/client/Startup.client.luau",
-			"local ActionInputPolicies = require(script.Parent.ActionInputPolicies)\nlocal Controls = require(script.Parent.Controls)\nlocal EnergyDisplay = require(script.Parent.EnergyDisplay)\n",
+			"local ActionInputPolicies = require(script.Parent.ActionInputPolicies)\nlocal ActionPredictionPolicies = require(script.Parent.ActionPredictionPolicies)\nlocal Presentations = require(script.Parent.Presentations)\nlocal Controls = require(script.Parent.Controls)\nlocal EnergyDisplay = require(script.Parent.EnergyDisplay)\n",
 			"",
 		);
 		edit(project, "src/client/Startup.client.luau", "\tactionInputPolicies = ActionInputPolicies,\n", "");
+		edit(project, "src/client/Startup.client.luau", "\tactionPredictionPolicies = ActionPredictionPolicies,\n", "");
+		edit(project, "src/client/Startup.client.luau", "\tpresentations = Presentations,\n", "");
 		edit(project, "src/client/Startup.client.luau", "\nControls.Start()\nEnergyDisplay.Start()\n", "");
 	},
 	"late-model": (project) => {
 		edit(project, "src/client/Startup.client.luau", "\nControls.Start()\n", "\n");
 	},
 	"invalid-definitions": (project) => {
-		edit(project, "src/server/Actions/Focus.luau", 'blockedTags = { "Focused" }', 'blockedTags = { "MissingTag" }');
+		edit(project, "src/shared/ActionRequirements/Focus.luau", 'blockedTags = { "Focused" }', 'blockedTags = { "MissingTag" }');
 	},
 	generated: () => {},
 };

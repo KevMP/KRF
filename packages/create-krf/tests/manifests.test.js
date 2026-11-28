@@ -244,6 +244,7 @@ function instancePath(file) {
 }
 
 function resolve(file, expression) {
+	if (expression.startsWith("ReplicatedStorage.Shared.")) return expression.split(".");
 	const shared = expression.match(/^ReplicatedStorage(?:\.Shared\.|:WaitForChild\("Shared"\):WaitForChild\(")(\w+)"?\)?$/);
 	if (shared) return ["ReplicatedStorage", "Shared", shared[1]];
 	if (!expression.startsWith("script.")) return undefined;

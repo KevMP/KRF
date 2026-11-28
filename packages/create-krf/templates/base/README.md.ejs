@@ -33,6 +33,10 @@ This is a Hybrid project: Rojo syncs `src` and `Packages`, and `<%= name %>.rbxl
 `AGENTS.md`, `CLAUDE.md` and the KRF skill tell coding agents how to build this game with KRF. The skill is in `.agents/skills/krf/` for Codex and `.claude/skills/krf/` for Claude Code; keep both copies the same.
 <% } -%>
 
+## Starter game
+
+Hold F in Play to run Focus and regenerate Energy. Its glow starts immediately on your client and ends when you release F. `shared/ActionRequirements/Focus` supplies the same start rules to the server Action and the client prediction policy. `client/Presentations/Focus` owns the glow and its cleanup; `client/Startup.client` registers both catalogs.
+
 ## Cloud deployment
 
 Use [the cloud guide](https://kevmp.github.io/KRF/reference/getting-started/cloud-deployment) to set up an assigned group Dev place or QA and Production releases for a Full project. Local build and Studio Play work without cloud setup.
