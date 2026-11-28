@@ -4,8 +4,6 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local KRF = require(ReplicatedStorage.Packages.KRF)
-local ActionUpdates = require(ReplicatedStorage.Packages.KRF.server.Action.utils.ActionControllerUpdates)
-local TagController = require(ReplicatedStorage.Packages.KRF.server.Tags.TagController)
 local Techniques = require(ReplicatedStorage.Shared.Techniques)
 local Actions = require(ServerScriptService.Game.Actions)
 local Controllers = require(ServerScriptService.Game.Controllers)
@@ -22,7 +20,6 @@ local it = JestGlobals.it
 
 local models: { Model } = {}
 local folder: Folder
-local now = 0
 
 local function register(position: Vector3, dummy: boolean): KRF.Actor
 	local model = Instance.new("Model")
@@ -38,6 +35,8 @@ local function register(position: Vector3, dummy: boolean): KRF.Actor
 	model.Parent = if dummy then folder else workspace
 	table.insert(models, model)
 	local actor: KRF.Actor = assert(KRF.ActorRuntime.RegisterActor(model))
+	local properties = actor:GetController("PropertyController") :: KRF.PropertyController
+	assert(properties:SetBaseProperty("QiRegen", 0))
 	local resources = actor:GetController("ResourceController") :: KRF.ResourceController
 	assert(resources:SetCurrent("Qi", 100))
 	return actor
@@ -55,20 +54,17 @@ local function tagsOf(actor: KRF.Actor): KRF.TagController
 	return actor:GetController("TagController") :: KRF.TagController
 end
 
-local function advance(seconds: number): ()
-	now += seconds
-	ActionUpdates._heartbeatForTests(seconds)
+local function waitFor(description: string, predicate: () -> boolean): ()
+	local deadline = os.clock() + 6
+	while not predicate() do
+		assert(os.clock() < deadline, "Timed out waiting for " .. description)
+		task.wait()
+	end
 end
 
 describe("attack techniques", function()
 	beforeEach(function()
 		KRF.Server._ResetForTests()
-		now = 0
-		ActionUpdates._setAutomaticSteppingEnabledForTests(false)
-		ActionUpdates._setClockForTests(function(): number
-			return now
-		end)
-		TagController._setAutomaticSteppingEnabledForTests(false)
 		local started, failure = KRF.Server.Init({
 			properties = Properties,
 			tags = Tags,
@@ -94,9 +90,6 @@ describe("attack techniques", function()
 		table.clear(models)
 		folder:Destroy()
 		KRF.Server._ResetForTests()
-		ActionUpdates._setClockForTests(nil)
-		ActionUpdates._setAutomaticSteppingEnabledForTests(true)
-		TagController._setAutomaticSteppingEnabledForTests(true)
 	end)
 
 	it("spends Qi once and burns only the nearest target in front", function()
@@ -104,21 +97,31 @@ describe("attack techniques", function()
 		local target = register(Vector3.new(0, 5, -6), true)
 		local other = register(Vector3.new(3, 5, -8), true)
 		local actions = actionsOf(attacker)
+		local healthChanges: { number } = {}
+		resourcesOf(target).OnResourceChanged:Connect(function(change: KRF.ResourceChange)
+			if change.resourceId == "Health" then
+				table.insert(healthChanges, change.currentNewValue)
+			end
+		end)
 		expect(actions:RequestAction("FlamePalm").accepted).toBe(true)
 		expect(resourcesOf(attacker):GetCurrent("Qi")).toBe(80)
 		expect(resourcesOf(target):GetCurrent("Health")).toBe(200)
-		advance(0.3)
-		expect(resourcesOf(target):GetCurrent("Health")).toBe(176)
-		expect(tagsOf(target):HasTag("Burning")).toBe(true)
-		expect(resourcesOf(other):GetCurrent("Health")).toBe(200)
 		local retry = actions:RequestAction("FlamePalm")
 		expect(retry.accepted).toBe(false)
 		if not retry.accepted then
 			expect(retry.reason).toBe("ActionBlockedTagPresent:FlamePalmCooldown")
 		end
 		expect(resourcesOf(attacker):GetCurrent("Qi")).toBe(80)
-		TagController.Step(1)
-		expect(resourcesOf(target):GetCurrent("Health")).toBe(172)
+		waitFor("Flame Palm's strike", function(): boolean
+			return #healthChanges >= 1
+		end)
+		expect(healthChanges[1]).toBe(176)
+		expect(tagsOf(target):HasTag("Burning")).toBe(true)
+		expect(resourcesOf(other):GetCurrent("Health")).toBe(200)
+		waitFor("the first Burning tick", function(): boolean
+			return #healthChanges >= 2
+		end)
+		expect(healthChanges[2]).toBe(172)
 	end)
 
 	it("hits several targets with Frost and restores their speed when Chilled expires", function()
@@ -127,7 +130,9 @@ describe("attack techniques", function()
 		local second = register(Vector3.new(3, 5, -7), true)
 		local behind = register(Vector3.new(0, 5, 6), true)
 		expect(actionsOf(attacker):RequestAction("FrostWave").accepted).toBe(true)
-		advance(0.4)
+		waitFor("Frost Wave to chill both targets", function(): boolean
+			return tagsOf(first):HasTag("Chilled") and tagsOf(second):HasTag("Chilled")
+		end)
 		for _, target in { first, second } do
 			expect(resourcesOf(target):GetCurrent("Health")).toBe(182)
 			expect(tagsOf(target):HasTag("Chilled")).toBe(true)
@@ -136,20 +141,22 @@ describe("attack techniques", function()
 		end
 		expect(resourcesOf(behind):GetCurrent("Health")).toBe(200)
 		expect(resourcesOf(attacker):GetCurrent("Qi")).toBe(70)
-		TagController.Step(4.1)
+		waitFor("Chilled to expire", function(): boolean
+			return not tagsOf(first):HasTag("Chilled") and not tagsOf(second):HasTag("Chilled")
+		end)
 		for _, target in { first, second } do
 			local humanoid = (target.model :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
 			expect(tagsOf(target):HasTag("Chilled")).toBe(false)
 			expect(humanoid.WalkSpeed).toBe(16)
 		end
-	end)
+	end, 10000)
 
 	it("rejects a cast without enough Qi before applying its cooldown or damage", function()
 		local attacker = register(Vector3.new(0, 5, 0), false)
 		local target = register(Vector3.new(0, 5, -6), true)
 		resourcesOf(attacker):SetCurrent("Qi", 19)
 		expect(actionsOf(attacker):RequestAction("FlamePalm").accepted).toBe(false)
-		advance(1)
+		task.wait(Techniques.FlamePalm.windup + 0.1)
 		expect(resourcesOf(attacker):GetCurrent("Qi")).toBe(19)
 		expect(tagsOf(attacker):HasTag("FlamePalmCooldown")).toBe(false)
 		expect(resourcesOf(target):GetCurrent("Health")).toBe(200)
@@ -165,7 +172,7 @@ describe("attack techniques", function()
 			error(result.reason)
 		end
 		assert(actions:InterruptAction(result.sequenceId, "TestInterrupt"))
-		advance(1)
+		task.wait(Techniques.FlamePalm.windup + 0.1)
 		expect(resourcesOf(target):GetCurrent("Health")).toBe(200)
 		expect(tagsOf(target):HasTag("Burning")).toBe(false)
 		expect(tagsOf(attacker):HasTag("Attacking")).toBe(false)

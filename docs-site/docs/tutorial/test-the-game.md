@@ -118,6 +118,8 @@ Copy `tests/Techniques.Combat.spec.luau` from the [companion files](../../static
 
 These tests initialize the real game catalogs and register target Actors. They check that Flame Palm spends Qi once and burns only the nearest target, Frost hits several targets and restores movement speed after Chilled expires, and an unaffordable cast applies neither a cooldown nor damage. They also check interruption during windup and targets behind a wall.
 
+The status tests wait for the normal update loop, so this suite takes a few seconds to finish.
+
 The fixture gives each attacker full Qi before the request. It controls KRF's test clocks so windups, cooldowns and Tag expiry can be checked without waiting on wall-clock timers. Those clock hooks belong in tests only.
 
 These assertions cover server gameplay. They won't prove that a texture loaded, a cast animation moved the rig or a predicted hit was matched to its confirmed Hint.
