@@ -12,7 +12,7 @@ You'll need Node.js 22.12 or later and Roblox Studio.
 ## Generate the project
 
 ```bash
-npm create krf@latest my-game
+npm create krf@0.2.0 my-game
 ```
 
 Choose Full when the template generator asks for a project mode. Rojo will build the whole place from your project files. The GitHub Actions workflow is optional.
@@ -36,24 +36,9 @@ If the Rojo plugin is missing, run `rojo plugin install` from the project folder
 
 Press Play. You should see `Energy 0/100` in the bottom-left corner. Hold F to increase Energy, then release F to stop.
 
-## Use the Presentation-enabled source
+## Use the companion files
 
-The attack chapters use Presentation, Action prediction, `KRF.Animations` and `KRF.Assets`. The starter's pinned KRF `0.2.1` package predates those APIs. For this preview of the tutorial, mount the tested source revision instead.
-
-Download the [KRF source archive for revision 83f3d95](https://github.com/KevMP/KRF/archive/83f3d9522b8ce9eeb3f9991f348fb4e038577467.zip). Extract it into `vendor/KRF` inside your game project. Check that `vendor/KRF/src/init.luau` exists; the archive's outer directory should not add another folder between `KRF` and `src`.
-
-In `default.project.json`, replace the `ReplicatedStorage.Packages` entry with:
-
-```json
-"Packages": {
-  "$className": "Folder",
-  "KRF": { "$path": "vendor/KRF/src" }
-}
-```
-
-If you created named places, make this change in each `places/<name>.project.json` instead, using `../vendor/KRF/src` because those project files are one directory deeper. Keep the Wally dependency declaration; the project's tools still use it to identify the KRF package alias. Rojo will mount the source copy at `ReplicatedStorage.Packages.KRF`.
-
-Restart `npm run dev`, reconnect Rojo and check the Energy meter again. This setup also lets the existing build and test commands use the same runtime as the new chapters.
+The starter pins KRF `0.3.0` from Wally and `@kevmp/krf-tools@0.2.0` from npm. These releases include Presentation, Action prediction, `KRF.Animations` and `KRF.Assets`. Keep the generated package manifests and Rojo mappings.
 
 The [companion download](../../static/tutorial/companion.zip) contains the tutorial's game code and effect recipes, without a second copy of KRF. Keep it beside your project and copy the files called out by each chapter. Its `src` directory is also a complete reference snapshot of the finished game.
 

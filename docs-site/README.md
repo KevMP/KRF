@@ -57,9 +57,9 @@ root:
 Compress-Archive -Path docs-site/static/tutorial/companion/src,docs-site/static/tutorial/companion/tests,docs-site/static/tutorial/companion/README.md -DestinationPath docs-site/static/tutorial/companion.zip -Force
 ```
 
-Keep KRF itself out of the companion. The setup chapter pins the source revision
-needed for the Presentation preview. Validate companion changes in a generated
-game project using that runtime, in addition to the docs build and type check.
+Keep KRF itself out of the companion. The setup chapter uses the released Wally
+package and matching npm tools. Validate companion changes in a fresh generated
+game project with those installed packages, in addition to the docs build and type check.
 
 ## Deployment
 

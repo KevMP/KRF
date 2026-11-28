@@ -10,11 +10,10 @@ tool scripts, package manifests and starter tests. This source expects KRF at
 `ReplicatedStorage.Packages.KRF` and the shared game modules at
 `ReplicatedStorage.Shared`, as in the Full starter.
 
-The source-preview setup is required: extract the KRF source at revision
-`83f3d9522b8ce9eeb3f9991f348fb4e038577467` into `vendor/KRF` and mount
-`vendor/KRF/src` as the KRF ModuleScript. The setup chapter gives the Rojo mapping.
-The starter's pinned KRF 0.2.1 package predates Presentation, prediction, Animations
-and Assets. This companion does not contain a copy of the framework.
+Generate the project with `create-krf@0.2.0` and run `npm install`. The starter
+pins `kevmp/krf@=0.3.0` in Wally and `@kevmp/krf-tools@0.2.0` in npm. Keep the
+generated `Packages` mapping; Wally installs the framework there. This companion
+does not contain a copy of the framework.
 
 The game uses R15 rigs. Its cast animation ID is in `src/shared/Techniques.luau`.
 The editable visual recipes in `src/client/utils/TechniqueEffects.luau` create

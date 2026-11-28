@@ -202,6 +202,6 @@ The label helper follows ActorViews and releases its labels when their targets d
 
 ## Try it
 
-Start a fresh Play session. Three dummies should appear near the spawn, each showing `200/200 Health`. If a label is missing, check Output for startup errors and confirm that the source setup from [Create a KRF project](./create-the-project.md#use-the-presentation-enabled-source) is mounted.
+Start a fresh Play session. Three dummies should appear near the spawn, each showing `200/200 Health`. If a label is missing, check Output for startup errors and confirm that `npm install` finished successfully in [Create a KRF project](./create-the-project.md).
 
 In [Learn two attacks](./learn-attacks.md), you'll spend Qi to damage these targets and apply their first statuses.
