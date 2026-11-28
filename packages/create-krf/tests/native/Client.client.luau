@@ -147,6 +147,9 @@ end
 
 local function press(payload: { hold: number }): ()
 	assertControlsOwnView()
+	local view: KRF.ActorView = ownView()
+	local route = actions.GetEffectiveRoute(view, SLOT_ROUTE)
+	local equipped = route ~= nil and route.status == "Mapped"
 
 	local container: Instance = localPlayer:WaitForChild("PlayerScripts"):WaitForChild("KRFInputs", TIMEOUT) :: Instance
 	local action: Instance = (container:WaitForChild("Gameplay", TIMEOUT) :: Instance):WaitForChild(
@@ -163,6 +166,14 @@ local function press(payload: { hold: number }): ()
 		driver:Fire(false)
 		driver:Destroy()
 	end)
+
+	if equipped then
+		waitFor("the predicted Focus glow", function()
+			local model = view:GetModel()
+			local glow = if model ~= nil then model:FindFirstChild("FocusGlow") else nil
+			return glow ~= nil and glow:GetAttribute("EntrySource") == "ActionPrediction"
+		end)
+	end
 end
 
 local function unequip(payload: { hold: number }): ()
@@ -203,6 +214,10 @@ local function observe(payload: { actorIds: { string }, exampleRemoved: boolean?
 		local resources: KRF.ResourcesView = view:GetResources()
 		assert(resources:GetMax("Energy") == 100, "Energy max replicates")
 		assert((resources:GetCurrent("Energy") or 0) >= 10, "Regenerated Energy replicates to every client")
+		waitFor("Focus glow cleanup after release", function()
+			local model = view:GetModel()
+			return model == nil or model:FindFirstChild("FocusGlow") == nil
+		end)
 	end
 
 	local own: KRF.ActorView = ownView()

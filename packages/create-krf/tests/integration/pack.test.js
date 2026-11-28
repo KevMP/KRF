@@ -68,7 +68,7 @@ test("packed create-krf projects install the published KRF, check and build in e
 			const krf = child(child(child(packages, "_Index"), `kevmp_krf@${KRF_RUNTIME.version}`), "krf");
 			assert.deepEqual(Object.keys(shape(krf)).sort(), ["client", "server", "shared"]);
 			const shared = child(replicated, "Shared");
-			assert.deepEqual(shape(shared), { ActionRequests: "ModuleScript", MergeDescendants: "ModuleScript", RequireDescendants: "ModuleScript" });
+			assert.deepEqual(shape(shared), { ActionRequests: "ModuleScript", ActionRequirements: "Folder", MergeDescendants: "ModuleScript", RequireDescendants: "ModuleScript" });
 			assert.deepEqual(shape(child(shared, "ActionRequests")), { Fireball: "ModuleScript", Focus: "ModuleScript", Guard: "ModuleScript", Ward: "ModuleScript" });
 
 			const server = child(child(place, "ServerScriptService"), "Game");
@@ -97,12 +97,17 @@ test("packed create-krf projects install the published KRF, check and build in e
 			const client = child(child(child(place, "StarterPlayer"), "StarterPlayerScripts"), "Game");
 			assert.deepEqual(shape(client), {
 				ActionInputPolicies: "ModuleScript",
+				ActionPredictionPolicies: "ModuleScript",
 				Controls: "ModuleScript",
 				EnergyDisplay: "ModuleScript",
 				LocalCharacter: "ModuleScript",
+				Presentations: "ModuleScript",
 				Startup: "LocalScript",
 			});
 			assert.deepEqual(shape(child(client, "ActionInputPolicies")), { Focus: "ModuleScript", Guard: "ModuleScript", Ward: "ModuleScript" });
+			assert.deepEqual(shape(child(client, "ActionPredictionPolicies")), { Fireball: "ModuleScript", Focus: "ModuleScript", Guard: "ModuleScript", Ward: "ModuleScript" });
+			assert.deepEqual(shape(child(client, "Presentations")), { Focus: "ModuleScript" });
+			assert.deepEqual(shape(child(shared, "ActionRequirements")), { Fireball: "ModuleScript", Focus: "ModuleScript", Guard: "ModuleScript", Ward: "ModuleScript" });
 			assert.deepEqual(shape(child(place, "Workspace")), { Baseplate: "Part", SpawnLocation: "SpawnLocation" });
 
 			walk(place, (node) => assert.doesNotMatch(node.name ?? "", LEAKED_NAMES, `unexpected ${node.className} ${node.name} in the place`));

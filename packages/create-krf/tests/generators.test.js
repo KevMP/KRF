@@ -39,16 +39,12 @@ function newProject(t, mode = "full") {
 	return root;
 }
 
-function installLocalPresentationRuntime(root) {
-	const folder = path.join(root, "Packages", "_Index", `kevmp_krf@${KRF_RUNTIME.version}`, "krf", "src", "client", "Presentation");
-	fs.mkdirSync(folder, { recursive: true });
-	fs.copyFileSync(new URL("../../../src/client/Presentation/PresentationEvents.luau", import.meta.url), path.join(folder, "PresentationEvents.luau"));
-}
-
-function installLocalPredictionRuntime(root) {
-	installLocalPresentationRuntime(root);
-	const folder = path.join(root, "Packages", "_Index", `kevmp_krf@${KRF_RUNTIME.version}`, "krf", "src", "client", "Presentation");
-	fs.copyFileSync(new URL("../../../src/client/Presentation/ActionPredictionPolicyValidator.luau", import.meta.url), path.join(folder, "ActionPredictionPolicyValidator.luau"));
+function removeClientCatalog(root, name, option) {
+	fs.rmSync(path.join(root, "src/client", name), { recursive: true });
+	const startup = path.join(root, CLIENT_STARTUP);
+	fs.writeFileSync(startup, fs.readFileSync(startup, "utf8")
+		.replace(`local ${name} = require(script.Parent.${name})\n`, "")
+		.replace(`\t${option} = ${name},\n`, ""));
 }
 
 function readTree(root) {
@@ -133,7 +129,6 @@ return Fireball
 
 test("first use of each catalog creates its loader and wires Startup once; later definitions only add a file", async (t) => {
 	const root = newProject(t);
-	installLocalPresentationRuntime(root);
 	for (const argv of EVERY_KIND) {
 		const result = await generate(root, [...argv, "--yes"]);
 		assert.equal(result.code, 0, `${argv.join(" ")}\n${result.stdout}${result.stderr}`);
@@ -161,9 +156,9 @@ test("first use of each catalog creates its loader and wires Startup once; later
 	assert.equal(readTree(root)[STARTUP], startupBefore);
 });
 
-test("createPresentation installs the client catalog once and loads later definitions from the same folder", async (t) => {
+test("createPresentation installs a missing client catalog once and loads later definitions from the same folder", async (t) => {
 	const root = newProject(t);
-	installLocalPresentationRuntime(root);
+	removeClientCatalog(root, "Presentations", "presentations");
 	const before = readTree(root);
 	const argv = ["presentation", "--name", "SwingHighlight", "--id", "Combat.SwingHighlight", "--source-id", "Sword.Swing", "--yes", "--json"];
 	const preview = await generate(root, [...argv, "--dry-run"]);
@@ -192,7 +187,6 @@ test("createPresentation installs the client catalog once and loads later defini
 
 test("createPresentation leaves a custom client startup alone and reports where to wire it", async (t) => {
 	const root = newProject(t);
-	installLocalPresentationRuntime(root);
 	const startup = readTree(root)[CLIENT_STARTUP].replace("KRF.Client.Init({", "KRF.Client.Init(table.freeze({").replace("\n})", "\n}))");
 	fs.writeFileSync(path.join(root, CLIENT_STARTUP), startup);
 
@@ -229,8 +223,6 @@ test("createPresentation refuses a published runtime without Presentation before
 test("Full and Hybrid projects get identical generated source", async (t) => {
 	const full = newProject(t, "full");
 	const hybrid = newProject(t, "hybrid");
-	installLocalPresentationRuntime(full);
-	installLocalPresentationRuntime(hybrid);
 	for (const argv of EVERY_KIND) {
 		await generate(full, [...argv, "--yes"]);
 		await generate(hybrid, [...argv, "--yes"]);
@@ -241,8 +233,6 @@ test("Full and Hybrid projects get identical generated source", async (t) => {
 test("the same request produces the same bytes in every fresh project", async (t) => {
 	const first = newProject(t);
 	const second = newProject(t);
-	installLocalPresentationRuntime(first);
-	installLocalPresentationRuntime(second);
 	for (const argv of EVERY_KIND) {
 		await generate(first, [...argv, "--yes"]);
 		await generate(second, [...argv, "--yes"]);
@@ -255,7 +245,7 @@ test("--requestable writes request and policy modules; a customized request load
 	const before = readTree(root);
 	const requested = await generate(root, ["action", "--name", "Fireball", "--requestable", "--yes"]);
 	assert.equal(requested.code, 0, requested.stderr);
-	assert.deepEqual(changedFiles(before, readTree(root)), ["src/server/Actions/Fireball.luau", `${REQUESTS}/Fireball.luau`]);
+	assert.deepEqual(changedFiles(before, readTree(root)), [`${PREDICTIONS}/Fireball.luau`, "src/server/Actions/Fireball.luau", `${REQUESTS}/Fireball.luau`, `${REQUIREMENTS}/Fireball.luau`]);
 	assert.match(requested.stdout, /Loadout\.Equip\("AbilitySlot1", "Fireball"\) in src\/client\/Controls\/Loadout\.luau/);
 
 	const loader = `${REQUESTS}/init.luau`;
@@ -270,7 +260,9 @@ test("--requestable writes request and policy modules; a customized request load
 		result.json.changes.map((change) => [change.change, change.path]),
 		[
 			["create", "src/server/Actions/Guard.luau"],
+			["create", `${REQUIREMENTS}/Guard.luau`],
 			["create", `${POLICIES}/Guard.luau`],
+			["create", `${PREDICTIONS}/Guard.luau`],
 		],
 	);
 	assert.deepEqual(result.json.manual, [
@@ -344,7 +336,6 @@ test("a toggle Action stops on the next press, without requiring a release", asy
 
 test("--requestable keeps the start rules in one shared module that the definition and the client prediction policy both read", async (t) => {
 	const root = newProject(t);
-	installLocalPredictionRuntime(root);
 	const before = readTree(root);
 	const result = await generate(root, [
 		"action",
@@ -366,8 +357,6 @@ test("--requestable keeps the start rules in one shared module that the definiti
 	const tree = readTree(root);
 	assert.deepEqual(changedFiles(before, tree), [
 		`${PREDICTIONS}/Fireball.luau`,
-		`${PREDICTIONS}/init.luau`,
-		CLIENT_STARTUP,
 		"src/server/Actions/Fireball.luau",
 		`${REQUESTS}/Fireball.luau`,
 		`${REQUIREMENTS}/Fireball.luau`,
@@ -431,7 +420,7 @@ return Fireball
 	);
 	assert.equal(tree[`${PREDICTIONS}/init.luau`], tree[`${POLICIES}/init.luau`].replace("policies: KRF.ActionInputPolicies", "entries: KRF.ActionPredictionPolicies").replace("return policies", "return entries"));
 	assert.match(tree[CLIENT_STARTUP], /^local ActionInputPolicies = require\(script\.Parent\.ActionInputPolicies\)\nlocal ActionPredictionPolicies = require\(script\.Parent\.ActionPredictionPolicies\)$/m);
-	assert.match(tree[CLIENT_STARTUP], /\tactionInputPolicies = ActionInputPolicies,\n\tactionPredictionPolicies = ActionPredictionPolicies,\n\}\)/);
+	assert.match(tree[CLIENT_STARTUP], /\tactionInputPolicies = ActionInputPolicies,\n\tactionPredictionPolicies = ActionPredictionPolicies,\n\tpresentations = Presentations,\n\}\)/);
 	assert.match(result.stdout, /Fireball's Tag gates, Resource requirements and costs live in src\/shared\/ActionRequirements\/Fireball\.luau\./);
 
 	const startupBefore = tree[CLIENT_STARTUP];
@@ -450,6 +439,15 @@ return Fireball
 
 test("a runtime without Action prediction keeps a requestable Action's start rules inline and writes no prediction policy", async (t) => {
 	const root = newProject(t);
+	removeClientCatalog(root, "ActionPredictionPolicies", "actionPredictionPolicies");
+	fs.rmSync(path.join(root, REQUIREMENTS), { recursive: true });
+	removeClientCatalog(root, "Presentations", "presentations");
+	const focus = path.join(root, "src/server/Actions/Focus.luau");
+	fs.writeFileSync(focus, fs.readFileSync(focus, "utf8")
+		.replace("local FocusRequirements = require(ReplicatedStorage.Shared.ActionRequirements.Focus)\n", "")
+		.replace("blockedTags = FocusRequirements.blockedTags", 'blockedTags = { "Focused" }'));
+	const manifest = path.join(root, "wally.toml");
+	fs.writeFileSync(manifest, fs.readFileSync(manifest, "utf8").replace(KRF_RUNTIME.version, "0.2.1"));
 	const result = await generate(root, ["action", "--name", "Fireball", "--requestable", "--cost", "Energy=20", "--yes"]);
 	assert.equal(result.code, 0, result.stderr);
 
@@ -463,7 +461,7 @@ test("a runtime without Action prediction keeps a requestable Action's start rul
 
 test("a customized client startup gets the prediction policy entry as manual wiring instead of an edit", async (t) => {
 	const root = newProject(t);
-	installLocalPredictionRuntime(root);
+	removeClientCatalog(root, "ActionPredictionPolicies", "actionPredictionPolicies");
 	const customized = readTree(root)[CLIENT_STARTUP].replace("KRF.Client.Init({", "KRF.Client.Init(table.freeze({").replace("\n})\n", "\n}))\n");
 	fs.writeFileSync(path.join(root, CLIENT_STARTUP), customized);
 
@@ -483,7 +481,6 @@ test("a customized client startup gets the prediction policy entry as manual wir
 
 test("createPresentation predicts an Action.Started entry when its Action has a prediction policy, unless --no-predict", async (t) => {
 	const root = newProject(t);
-	installLocalPredictionRuntime(root);
 	await generate(root, ["action", "--name", "Fireball", "--requestable", "--yes"]);
 	await generate(root, ["action", "--name", "Meteor", "--yes"]);
 
@@ -516,7 +513,7 @@ test("an Action whose request another module already declares gets a warning ins
 	assert.deepEqual(declared.json.warnings, [`${focusRequests} already declares Combat.Dash; it was left unchanged.`]);
 	assert.deepEqual(
 		declared.json.changes.map((change) => change.path),
-		["src/server/Actions/Combat/Dash.luau"],
+		["src/server/Actions/Combat/Dash.luau", `${REQUIREMENTS}/Combat/Dash.luau`, `${PREDICTIONS}/Combat/Dash.luau`],
 	);
 });
 
@@ -589,9 +586,10 @@ test("--output outside every loaded folder writes the file and reports created-n
 	const result = await generate(root, ["action", "--output", "src/server/Library/Fireball.luau", "--requestable", "--yes", "--json"]);
 	assert.equal(result.code, 4);
 	assert.equal(result.json.status, "created-not-loaded");
-	assert.deepEqual(result.json.changes, [{ path: "src/server/Library/Fireball.luau", change: "create" }]);
+	assert.deepEqual(result.json.changes, [{ path: "src/server/Library/Fireball.luau", change: "create" }, { path: `${REQUIREMENTS}/Fireball.luau`, change: "create" }]);
 	assert.deepEqual(result.json.manual, [
 		{ file: `${REQUESTS}/Fireball.luau`, instruction: "Once Fireball loads, create this module returning its ActionRequestSchemas entry.", lines: ["\tFireball = {},"] },
+		{ file: `${PREDICTIONS}/Fireball.luau`, instruction: "Once Fireball loads, create this module returning its ActionPredictionPolicies entry.", lines: ["local FireballRequirements = require(ReplicatedStorage.Shared.ActionRequirements.Fireball)", "\tFireball = FireballRequirements,"] },
 	]);
 	assert.equal(fs.existsSync(path.join(root, REQUESTS, "Fireball.luau")), false);
 
