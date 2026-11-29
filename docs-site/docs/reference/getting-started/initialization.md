@@ -46,7 +46,7 @@ The capitalized values are your game's catalog tables, usually returned by modul
 
 KRF validates catalog definitions and references during startup. A failure identifies the system and reason. Fix the definition and restart the session; each side permits one initialization attempt, including a failed attempt.
 
-After success, register Models through [ActorRuntime](../actors/guide). KRF supplies its TagController, PropertyController, ResourceController and ActionController definitions. Game Controllers can depend on those keys without redefining them. Registration still has work to do, including constructing Controllers and capturing initial domain state, so check its result too.
+After success, register Models through [ActorRuntime](../actors/guide). KRF supplies its TagController, PropertyController, MovementController, ResourceController and ActionController definitions. Game Controllers can depend on those keys without redefining them. Registration still has work to do, including constructing Controllers and capturing initial domain state, so check its result too.
 
 ## Initialize each client
 

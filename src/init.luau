@@ -8,6 +8,7 @@ local ControllerTypes = require(script.server.Controller.types)
 local TagTypes = require(script.server.Tags.types)
 local ResourceTypes = require(script.server.Resource.types)
 local PropertyTypes = require(script.server.Property.types)
+local MovementTypes = require(script.server.Movement.types)
 local ActionTypes = require(script.server.Action.types)
 local ReplicationTypes = require(script.server.Replication.types)
 local NetworkingTypes = require(script.server.Networking.types)
@@ -55,6 +56,7 @@ export type ResourceController = ResourceTypes.ResourceController
 export type PropertyDefinition = PropertyTypes.PropertyDefinition
 export type PropertyChange = PropertyTypes.PropertyChange
 export type PropertyController = PropertyTypes.PropertyController
+export type MovementController = MovementTypes.MovementController
 
 export type ActionDefinition = ActionTypes.ActionDefinition
 export type LoadedActionDefinition = ActionTypes.LoadedActionDefinition

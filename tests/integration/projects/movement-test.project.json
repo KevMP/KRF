@@ -1,0 +1,12 @@
+{
+  "name": "KRF-Movement-Integration",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Packages": { "$className": "Folder", "KRF": { "$path": "../../../src" } }
+    },
+    "ServerScriptService": {
+      "MovementServer": { "$path": "../Movement/Server.server.luau" }
+    }
+  }
+}

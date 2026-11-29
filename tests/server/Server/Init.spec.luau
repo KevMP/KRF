@@ -159,6 +159,7 @@ it("KRF.Server.Init loads built-in controllers when game catalogs are omitted", 
 	expect(Controllers.GetAutoAttachKeys()).toEqual({
 		"TagController",
 		"PropertyController",
+		"MovementController",
 		"ResourceController",
 		"ActionController",
 	})

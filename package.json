@@ -52,6 +52,7 @@
     "test:packages:integration": "npm run test:integration --workspace create-krf",
     "test:packages:configurations": "npm run test:configurations --workspace create-krf",
     "test:integration:starter": "node packages/create-krf/tests/native/starter.native.js",
+    "test:integration:movement": "powershell -ExecutionPolicy Bypass -File ./tests/integration/studio/test-native.ps1 -Suite movement",
     "test": "npm run test:bench-tools && npm run test:release-tools && npm run test:packages && npm run test:lint && npm run typecheck && npm run test:unit"
   },
   "lint-staged": {

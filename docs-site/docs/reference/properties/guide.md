@@ -38,7 +38,7 @@ There is no public unassignment method. Give a respawn its own Actor and Control
 local defense: number? = properties:GetResolvedProperty("Defense")
 ```
 
-KRF includes WalkSpeed and JumpPower Properties, with defaults of 16 and 50. They store numeric gameplay state. Game-owned movement code must read those values and apply them to the character; changing a Property alone doesn't write a Humanoid field.
+KRF includes WalkSpeed and JumpPower Properties, with defaults of 16 and 50. [MovementController](../movement/guide) automatically applies their resolved values to an Actor's Humanoid. Use base Property writes for lasting changes and Tag modifiers for temporary effects. You don't need a game-authored bridge to the rig.
 
 ## Let Tags modify the stat
 
@@ -52,7 +52,7 @@ A `set` modifier takes precedence over that calculation. If several active Tags 
 
 Subscribe to `OnResolvedPropertyChanged` when a consumer only needs the number used by gameplay. Subscribe to `OnBasePropertyChanged` for changes to the underlying stat, or `OnPropertyChanged` for a record containing both transitions.
 
-With KRF's built-in Controllers, Tag changes recompute affected Properties and dependent Resources before public notifications. A no-op write emits no change event. During reentrant changes, event payloads retain their original transition while queries read the newest installed state.
+With KRF's built-in Controllers, Tag changes recompute affected Properties, dependent Resources and Humanoid movement settings before public notifications. A no-op write emits no change event. During reentrant changes, event payloads retain their original transition while queries read the newest installed state.
 
 Properties aren't replicated as a general client stat table. Expose selected game state through a [domain](../replication/guide); clients already get Resource bounds through ResourcesView when a Resource is visible.
 

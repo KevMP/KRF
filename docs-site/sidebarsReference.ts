@@ -44,6 +44,11 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
+      label: 'Movement',
+      items: ['movement/guide', 'movement/api'],
+    },
+    {
+      type: 'category',
       label: 'Tags',
       items: [
         {type: 'doc', id: 'tags/guide', label: 'Guide'},

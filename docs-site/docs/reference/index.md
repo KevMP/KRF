@@ -22,6 +22,8 @@ Definitions describe the rules shared by Actors. Controllers hold the changing s
 
 [Properties](./properties/guide) separate a character's base stats from the values gameplay reads after modifiers. [Tags](./tags/guide) represent statuses such as Stunned, Blocking or Winded, with optional durations, stacks and Property modifiers.
 
+[MovementController](./movement/guide) applies resolved WalkSpeed and JumpPower to Humanoid-backed Actors automatically. A slow can use a Tag modifier without another script writing the rig's movement fields.
+
 A Winded Tag can halve a StaminaRegen Property while leaving its base value alone. Removing Winded removes its contribution; game code doesn't need to remember and restore an old stat that another effect may have changed.
 
 [Resources](./resources/guide) hold values characters spend and regain. Their bounds and regeneration can follow Properties, so that same Winded effect can change how quickly Stamina recovers. ResourceController handles exact spending, clamped drains and restoration. An Action can declare its costs so payment happens only when the ability is accepted.

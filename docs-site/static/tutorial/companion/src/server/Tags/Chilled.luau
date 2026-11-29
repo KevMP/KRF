@@ -7,6 +7,6 @@ local definition: KRF.TagDefinition = {
 	visibility = "ClientVisible",
 	duplicateBehavior = "Refresh",
 	defaultDuration = Techniques.CHILL_DURATION,
-	properties = { MoveSpeed = { multiply = Techniques.CHILL_MULTIPLIER } },
+	properties = { WalkSpeed = { multiply = Techniques.CHILL_MULTIPLIER } },
 }
 return definition
