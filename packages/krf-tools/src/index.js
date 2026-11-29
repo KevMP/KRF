@@ -5,6 +5,7 @@ export { outputPath, renderTemplate, renderTemplates } from "./render.js";
 export { applyProjectChanges, inspectTarget, writeNewDirectory } from "./files.js";
 export { DEFINITION_SCRIPTS } from "./generate/catalogs.js";
 export { runGenerator } from "./generate/cli.js";
+export { createConsumer, findProjectRoot, readKrfDependency } from "./generate/consumer.js";
 export { WORKFLOW_COMMANDS, runWorkflow } from "./workflow/cli.js";
 export { WORLD_SCRIPTS, WORLD_COMMAND, runWorld } from "./world/cli.js";
 export { BUILD_PLACES_SCRIPT, DEPLOY_SCRIPTS, runDeployment } from "./deploy/cli.js";

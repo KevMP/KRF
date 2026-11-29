@@ -24,6 +24,7 @@ export function projectScripts(config) {
 		build,
 		test: "krf-tools test",
 		"test:studio": "krf-tools test-studio",
+		"skill:update": "npx --yes create-krf@latest --update-skill",
 		...(named ? { sourcemap } : {}),
 		format: "stylua src tests",
 		check: "stylua --check src tests && selene src tests && npm run typecheck",
