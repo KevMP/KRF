@@ -81,6 +81,7 @@ test("rejects unusable names and IDs, KRF's reserved IDs and built-in controller
 		assert.throws(() => normalizeRequest("command", { name: "Example", id }), usage("IdReserved"), id);
 	}
 	assert.throws(() => normalizeRequest("controller", { name: "TagController" }), usage("IdReserved"));
+	assert.throws(() => normalizeRequest("controller", { name: "MovementController" }), usage("IdReserved"));
 });
 
 test("Action options normalize to explicit values", () => {

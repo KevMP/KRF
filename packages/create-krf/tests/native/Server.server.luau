@@ -250,7 +250,15 @@ local function runStarter(): ()
 			assert(actor.model == player.Character, "The Actor is bound to the current character")
 			assert(KRF.ActorRegistry.GetActorByModel(player.Character :: Model) == actor, "KRF knows the binding")
 
-			for _, key: string in { "TagController", "PropertyController", "ResourceController", "ActionController" } do
+			for _, key: string in
+				{
+					"TagController",
+					"PropertyController",
+					"MovementController",
+					"ResourceController",
+					"ActionController",
+				}
+			do
 				controller(actor, key)
 			end
 

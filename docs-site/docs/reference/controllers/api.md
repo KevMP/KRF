@@ -60,4 +60,4 @@ Catalog validation checks dependencies across all definitions, including those w
 
 ActorRuntime reports factory and attachment failures separately; see [Actors API](../actors/api). Controller definitions have no public runtime events; Actor lifecycle events belong to ActorRuntime.
 
-Server.Init supplies `TagController`, `PropertyController`, `ResourceController` and `ActionController` before the game catalog. Redefining one of those keys fails as a duplicate. The current Controller validator copies recognized fields and ignores extra fields; it does not promise strict unknown-field or dense-array rejection.
+Server.Init supplies `TagController`, `PropertyController`, `MovementController`, `ResourceController` and `ActionController` before the game catalog. Redefining one of those keys fails as a duplicate. The current Controller validator copies recognized fields and ignores extra fields; it does not promise strict unknown-field or dense-array rejection.

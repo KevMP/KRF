@@ -38,7 +38,7 @@ Gameplay definitions can depend on one another. An Action with a Mana cost needs
 5. Replication domains, Commands and Hints, which usually read Controllers.
 6. Presentations, which listen for events from client-visible Actions, Tags, Resources or incoming Hints.
 
-The built-in Properties `WalkSpeed` and `JumpPower`, and the built-in Controllers `TagController`, `PropertyController`, `ResourceController` and `ActionController`, already exist.
+The built-in Properties `WalkSpeed` and `JumpPower`, and the built-in Controllers `TagController`, `PropertyController`, `MovementController`, `ResourceController` and `ActionController`, already exist.
 
 ## Read the result
 

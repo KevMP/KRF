@@ -33,9 +33,9 @@ local changed: boolean, reason: string? = properties:SetBaseProperty("Defense", 
 
 For a temporary change, add a Tag with a modifier. Never apply a buff by writing a new base value and remembering to undo it later. See [tags.md](tags.md) for modifiers and how they combine.
 
-## Apply movement Properties yourself
+## Apply movement Properties
 
-A Property is only a number, and KRF never writes Humanoid fields. A slow that halves `WalkSpeed` changes the resolved value and nothing else. For it to move the character, the game must apply that value to the Humanoid. Check whether the game already does. If it doesn't, connect to `OnResolvedPropertyChanged` and set `Humanoid.WalkSpeed` from the resolved value.
+The built-in MovementController automatically applies resolved `WalkSpeed` and `JumpPower` to an Actor's Humanoid, including initial registration values and Tag modifiers. Don't add another Controller or observer that writes those fields. JumpPower application enables `UseJumpPower`; JumpHeight isn't supported. Actors without Humanoids remain valid. See [movement.md](movement.md) for assignment and cleanup behavior.
 
 ## React to changes
 

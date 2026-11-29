@@ -1,6 +1,6 @@
 # Actors and Controllers
 
-An Actor is one character's lifetime in KRF. Every Tag, Resource, Property value and Action belongs to an Actor, so a character has to be registered before it can take part in gameplay. Controllers are the objects an Actor owns: KRF attaches its own for Tags, Resources, Properties and Actions, and the game can add Controllers for state those don't describe.
+An Actor is one character's lifetime in KRF. Every Tag, Resource, Property value and Action belongs to an Actor, so a character has to be registered before it can take part in gameplay. Controllers are the objects an Actor owns: KRF attaches its own for Tags, Resources, Properties, Movement and Actions, and the game can add Controllers for state those don't describe.
 
 ## Actors
 
@@ -39,7 +39,7 @@ A common case is hit detection. Game code finds the Model that was hit, looks up
 local tags = actor:GetController("TagController") :: KRF.TagController
 ```
 
-The built-in keys are `PropertyController`, `TagController`, `ResourceController` and `ActionController`. A game Controller is retrieved by the key in its definition.
+The built-in keys are `PropertyController`, `TagController`, `MovementController`, `ResourceController` and `ActionController`. A game Controller is retrieved by the key in its definition.
 
 ## Controllers
 

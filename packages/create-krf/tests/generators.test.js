@@ -31,6 +31,13 @@ const EVERY_KIND = [
 	["presentation", "--name", "FireballFlash", "--source-id", "Fireball"],
 ];
 
+test("game Controllers can depend on built-in MovementController without consumer registration glue", async (t) => {
+	const root = newProject(t);
+	const result = await generate(root, ["controller", "--name", "Traversal", "--depends-on", "MovementController", "--yes"]);
+	assert.equal(result.code, 0, result.stderr);
+	assert.match(readTree(root)["src/server/Controllers/Traversal.luau"], /dependsOn = \{ "MovementController" \}/);
+});
+
 function newProject(t, mode = "full") {
 	const parent = fs.mkdtempSync(path.join(os.tmpdir(), "krf-generate-"));
 	t.after(() => fs.rmSync(parent, { recursive: true, force: true }));

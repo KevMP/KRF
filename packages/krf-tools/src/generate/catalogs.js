@@ -107,7 +107,7 @@ export const CATALOGS = Object.freeze({
 
 export const KINDS = Object.freeze(Object.keys(CATALOGS));
 
-export const BUILT_IN_CONTROLLER_KEYS = Object.freeze(["TagController", "PropertyController", "ResourceController", "ActionController"]);
+export const BUILT_IN_CONTROLLER_KEYS = Object.freeze(["TagController", "PropertyController", "MovementController", "ResourceController", "ActionController"]);
 
 export const BUILT_IN_PROPERTY_IDS = Object.freeze(["WalkSpeed", "JumpPower"]);
 

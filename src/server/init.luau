@@ -20,6 +20,7 @@ local ResourceValidator = require(script.Resource.utils.ResourceValidator)
 local ResourceDefinitionNormalizer = require(script.Resource.utils.ResourceDefinitionNormalizer)
 local PropertyRegistry = require(script.Property.PropertyRegistry)
 local PropertyController = require(script.Property.PropertyController)
+local MovementController = require(script.Movement.MovementController)
 local TagController = require(script.Tags.TagController)
 local ResourceController = require(script.Resource.ResourceController)
 local ActionController = require(script.Action.ActionController)
@@ -117,6 +118,7 @@ function Server.Init(config: ServerStartConfig): (boolean, StartupFailure?)
 	local controllers: { ControllerDef } = {
 		{ key = "TagController", factory = TagController.new },
 		{ key = "PropertyController", factory = PropertyController.new, dependsOn = { "TagController" } },
+		{ key = "MovementController", factory = MovementController.new, dependsOn = { "PropertyController" } },
 		{ key = "ResourceController", factory = ResourceController.new, dependsOn = { "PropertyController" } },
 		{ key = "ActionController", factory = ActionController.new },
 	}

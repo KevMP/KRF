@@ -81,66 +81,9 @@ This module keeps prices, damage, ranges and timings in one place. Both attacks 
 
 Flame Palm will strike the nearest enemy within 10 studs and a narrow forward cone. Frost Wave will reach 13 studs and cover a wider cone. We'll implement those checks in the next chapter.
 
-## Connect a movement Property to the rig
+## Use the built-in movement Properties
 
-Frost will slow its targets by changing a Property. Create `src/server/Properties/MoveSpeed.luau`:
-
-```lua title="src/server/Properties/MoveSpeed.luau"
---!strict
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local KRF = require(ReplicatedStorage.Packages.KRF)
-
-local definition: KRF.PropertyDefinition = { id = "MoveSpeed", defaultBaseValue = 16, autoAssign = true }
-return definition
-```
-
-A KRF Property doesn't change a Roblox Humanoid on its own. We'll give a Mobility Controller that responsibility. Generate its catalog entry:
-
-```bash
-npm run createController -- --name Mobility --depends-on PropertyController
-```
-
-Replace the generated `src/server/Controllers/Mobility.luau` with:
-
-```lua title="src/server/Controllers/Mobility.luau"
---!strict
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local KRF = require(ReplicatedStorage.Packages.KRF)
-
-local Mobility: KRF.ControllerDefinition = {
-	key = "Mobility",
-	dependsOn = { "PropertyController" },
-	factory = function(actor: KRF.Actor): KRF.Controller
-		local properties = actor:GetController("PropertyController") :: KRF.PropertyController
-		local model = actor.model
-		local humanoid = if model ~= nil then model:FindFirstChildOfClass("Humanoid") else nil
-		local originalSpeed = if humanoid ~= nil then humanoid.WalkSpeed else 16
-		local function refresh(): ()
-			if humanoid ~= nil then
-				humanoid.WalkSpeed = properties:GetResolvedProperty("MoveSpeed") or originalSpeed
-			end
-		end
-		local connection = properties.OnResolvedPropertyChanged:Connect(function(_, propertyName)
-			if propertyName == "MoveSpeed" then
-				refresh()
-			end
-		end)
-		refresh()
-		return {
-			Destroy = function(): ()
-				connection:Disconnect()
-				if humanoid ~= nil and humanoid.Parent ~= nil then
-					humanoid.WalkSpeed = originalSpeed
-				end
-			end,
-		}
-	end,
-}
-
-return Mobility
-```
-
-The Controller reads the resolved Property, applies it to `WalkSpeed` and observes later changes. Its `Destroy` method disconnects the observer and restores the rig's original speed. The Chilled Tag will only need to supply a multiplier.
+Frost will slow its targets through KRF's built-in `WalkSpeed` Property. Every Actor starts with a base speed of 16, and MovementController automatically applies the resolved value to its Humanoid. We only need a Tag modifier; there's no extra Property definition or Controller to install.
 
 ## Leave a target burning
 
@@ -186,12 +129,12 @@ local definition: KRF.TagDefinition = {
 	visibility = "ClientVisible",
 	duplicateBehavior = "Refresh",
 	defaultDuration = Techniques.CHILL_DURATION,
-	properties = { MoveSpeed = { multiply = Techniques.CHILL_MULTIPLIER } },
+	properties = { WalkSpeed = { multiply = Techniques.CHILL_MULTIPLIER } },
 }
 return definition
 ```
 
-While Chilled exists, the Mobility Controller from the last chapter will apply the resolved `MoveSpeed` to the Humanoid. When the Tag expires, KRF recomputes the Property and the Controller restores the normal value.
+While Chilled exists, MovementController applies the resolved `WalkSpeed` to the Humanoid. When the Tag expires, KRF recomputes the Property and applies the normal value. Other active speed modifiers still contribute.
 
 Copy `Attacking.luau`, `FlamePalmCooldown.luau` and `FrostWaveCooldown.luau` from the companion's `src/server/Tags` into the same folder. The cooldown Tags use the durations in `Techniques.luau`.
 

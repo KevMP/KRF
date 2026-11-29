@@ -25,7 +25,7 @@ Each `--property` adds one modifier. Repeat the flag for more, and combine opera
 
 All `add` modifiers apply first, then all `multiply` modifiers, then the bounds: the highest `min` and the lowest `max`. Each stack repeats its add and multiply. A `set` modifier overrides all of that, and when several are active the lowest set wins. A modifier with `set` can't contain any other operation.
 
-A modifier only changes the Property's resolved value. KRF never writes Humanoid fields, so a Tag that changes `WalkSpeed` or `JumpPower` does nothing to movement until game code applies the resolved value. See [properties.md](properties.md#apply-movement-properties-yourself).
+A modifier changes the Property's resolved value. For `WalkSpeed` and `JumpPower`, built-in MovementController applies that value to the Actor's Humanoid before public notifications. Don't add a game-authored movement bridge. See [movement.md](movement.md).
 
 ## Apply a Tag to the right Actor
 
