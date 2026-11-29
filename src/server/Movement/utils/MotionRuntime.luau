@@ -58,17 +58,17 @@ function MotionRuntime.Clear(self: Runtime): ()
 	end
 end
 
-function MotionRuntime.Resolve(self: Runtime): (BasePart?, string?)
+function MotionRuntime.Resolve(self: Runtime, candidateRoot: BasePart?): (BasePart?, string?, BasePart?)
 	if self.destroyed then
-		return nil, "MovementControllerDestroyed"
+		return nil, "MovementControllerDestroyed", nil
 	end
 
 	if self.lost then
-		return nil, "MotionAssemblyLost"
+		return nil, "MotionAssemblyLost", nil
 	end
 
 	local model: Model? = self.model
-	local root: BasePart? = self.root
+	local root: BasePart? = self.root or candidateRoot
 
 	if root == nil and model ~= nil then
 		if model:FindFirstChildOfClass("Humanoid") ~= nil then
@@ -77,7 +77,7 @@ function MotionRuntime.Resolve(self: Runtime): (BasePart?, string?)
 			for _, child: Instance in model:GetChildren() do
 				if child.Name == "HumanoidRootPart" then
 					if candidate ~= nil then
-						return nil, "MotionRootAmbiguous"
+						return nil, "MotionRootAmbiguous", nil
 					end
 
 					candidate = child
@@ -91,7 +91,7 @@ function MotionRuntime.Resolve(self: Runtime): (BasePart?, string?)
 	end
 
 	if root == nil then
-		return nil, "MotionRootMissing"
+		return nil, "MotionRootMissing", nil
 	end
 
 	local assembly: BasePart? = root.AssemblyRootPart
@@ -110,16 +110,13 @@ function MotionRuntime.Resolve(self: Runtime): (BasePart?, string?)
 			self.lost = true
 			self:Clear()
 
-			return nil, "MotionAssemblyLost"
+			return nil, "MotionAssemblyLost", nil
 		end
 
-		return nil, "MotionAssemblyUnusable"
+		return nil, "MotionAssemblyUnusable", nil
 	end
 
-	self.root = root
-	self.assembly = assembly
-
-	return root, nil
+	return root, nil, assembly
 end
 
 function MotionRuntime.Step(self: Runtime): ()
@@ -149,7 +146,7 @@ function MotionRuntime.ApplyImpulse(self: Runtime, impulse: Vector3): (boolean, 
 		return false, "MotionVectorInvalid"
 	end
 
-	local root: BasePart?, reason: string? = self:Resolve()
+	local root: BasePart?, reason: string?, assembly: BasePart? = self:Resolve()
 
 	if root == nil then
 		return false, reason
@@ -161,7 +158,20 @@ function MotionRuntime.ApplyImpulse(self: Runtime, impulse: Vector3): (boolean, 
 		return false, "MotionActuationFailed"
 	end
 
-	return applied, impulseReason
+	if not applied then
+		return false, impulseReason
+	end
+
+	local stillUsable: BasePart?, finalReason: string?, currentAssembly: BasePart? = self:Resolve(root)
+
+	if stillUsable ~= root or currentAssembly ~= assembly then
+		return false, finalReason or "MotionActuationFailed"
+	end
+
+	self.root = root
+	self.assembly = assembly
+
+	return true, nil
 end
 
 function MotionRuntime.Update(self: Runtime, id: number, options: any): (boolean, string?)
@@ -213,7 +223,7 @@ function MotionRuntime.Create(
 		return nil, reason
 	end
 
-	local root: BasePart?, rootReason: string? = self:Resolve()
+	local root: BasePart?, rootReason: string?, assembly: BasePart? = self:Resolve()
 
 	if root == nil then
 		return nil, rootReason
@@ -226,14 +236,21 @@ function MotionRuntime.Create(
 	end
 
 	-- Parenting an actuator can synchronously invoke consumer teardown.
-	local stillUsable: BasePart?, finalReason: string? = self:Resolve()
+	local stillUsable: BasePart?, finalReason: string?, currentAssembly: BasePart? = self:Resolve(root)
 
-	if stillUsable == nil or actuator.attachment.Parent ~= root or actuator.constraint.Parent ~= root then
+	if
+		stillUsable ~= root
+		or currentAssembly ~= assembly
+		or actuator.attachment.Parent ~= root
+		or actuator.constraint.Parent ~= root
+	then
 		MotionActuator.Destroy(actuator)
 
 		return nil, finalReason or "MotionActuationFailed"
 	end
 
+	self.root = root
+	self.assembly = assembly
 	self.nextId += 1
 
 	local id: number = self.nextId

@@ -5,6 +5,14 @@ local KRF = require(ReplicatedStorage.Packages.KRF)
 
 local MotionChecks = {}
 
+local function simulate(seconds: number): ()
+	local elapsed: number = 0
+
+	repeat
+		elapsed += RunService.PostSimulation:Wait()
+	until elapsed >= seconds
+end
+
 function MotionChecks.Run(): ()
 	local model: Model = Instance.new("Model")
 
@@ -46,7 +54,7 @@ function MotionChecks.Run(): ()
 			movement:ApplyForce({ force = Vector3.new(0, workspace.Gravity + 30, 0) * mass })
 
 		assert(force, "Force handle must be created")
-		task.wait(0.5)
+		simulate(0.5)
 		assert(root.AssemblyLinearVelocity.Y > 5, "Continuous force did not accelerate the assembly")
 		assert(root.AssemblyAngularVelocity.Magnitude < 0.1, "Center-of-mass force introduced torque")
 		force:Release()
@@ -55,10 +63,10 @@ function MotionChecks.Run(): ()
 			movement:TargetVelocity({ velocity = Vector3.new(0, 5, 0), maxForce = mass * 1000 })
 
 		assert(velocity, "Velocity handle must be created")
-		task.wait(0.5)
+		simulate(0.5)
 		assert((root.AssemblyLinearVelocity - Vector3.new(0, 5, 0)).Magnitude < 1, "Velocity target did not converge")
 		assert(velocity:Update({ velocity = Vector3.new(6, 0, 0), maxForce = mass * 1500 }))
-		task.wait(0.4)
+		simulate(0.4)
 
 		assert(
 			(root.AssemblyLinearVelocity - Vector3.new(6, 0, 0)).Magnitude < 1,
@@ -84,7 +92,7 @@ function MotionChecks.Run(): ()
 			movement:HoldPosition({ position = target, maxForce = mass * 2000, responsiveness = 30 })
 
 		assert(hold, "Position handle must be created")
-		task.wait(1)
+		simulate(1)
 
 		assert(
 			(root.Position - target).Magnitude < 1,
@@ -96,7 +104,7 @@ function MotionChecks.Run(): ()
 		assert(movement:ApplyImpulse(Vector3.xAxis * mass * 10))
 		assert(#movement:GetActiveMotions() == 1, "Impulse canceled position hold")
 		assert(hold:Update({ position = target + Vector3.new(0, 5, 0) }))
-		task.wait(0.8)
+		simulate(0.8)
 		assert((root.Position - target - Vector3.new(0, 5, 0)).Magnitude < 1, "Position update did not converge")
 		local momentum: Vector3 = root.AssemblyLinearVelocity
 		local position: Vector3 = root.Position
@@ -119,7 +127,7 @@ function MotionChecks.Run(): ()
 		})
 
 		assert(blocked, "Collision test hold must be created")
-		task.wait(1.8)
+		simulate(1.8)
 		assert(offset.Position.X < wall.Position.X, "Position actuation ignored collision")
 		KRF.ActorRuntime.UnregisterActor(actor)
 		assert(#movement:GetActiveMotions() == 0 and #root:GetChildren() == 0, "Actor teardown stranded actuators")

@@ -252,37 +252,141 @@ it("retires a lost assembly during update and never retargets an already bound P
 	expect(createReason).toBe("MotionAssemblyLost")
 end)
 
-it(
-	"keeps authored position snapshots at the root origin while native goals compensate changing assembly mass",
-	function()
-		start({})
-		local actor: KRF.Actor, movement: KRF.MovementController, root: BasePart = createActor()
-		root.RootPriority = 127
+it("keeps root-origin goals stable through updates and changes in assembly mass", function()
+	start({})
+	local actor: KRF.Actor, movement: KRF.MovementController, root: BasePart = createActor()
+	root.RootPriority = 127
 
-		local offset: Part = Instance.new("Part")
-		offset.Position = root.Position + Vector3.new(6, 0, 0)
-		offset.Parent = actor.model
+	local offset: Part = Instance.new("Part")
+	offset.Position = root.Position + Vector3.new(6, 0, 0)
+	offset.Parent = actor.model
 
-		local weld: WeldConstraint = Instance.new("WeldConstraint")
-		weld.Part0 = root
-		weld.Part1 = offset
-		weld.Parent = offset
+	local weld: WeldConstraint = Instance.new("WeldConstraint")
+	weld.Part0 = root
+	weld.Part1 = offset
+	weld.Parent = offset
 
-		local target: Vector3 = Vector3.new(10, 125, 0)
-		local handle: KRF.PositionMotionHandle? = movement:HoldPosition({ position = target, maxForce = 2000 })
-		assert(handle, "Position handle must bind the welded assembly")
-		local constraint: AlignPosition = root:FindFirstChildOfClass("AlignPosition") :: AlignPosition
-		expect(constraint.Position).toBe(target + root.AssemblyCenterOfMass - root.Position)
-		expect(constraint.ApplyAtCenterOfMass).toBe(true)
-		expect(movement:GetActiveMotions()[1].position).toBe(target)
-		offset.Massless = true
-		expect(movement:GetActiveMotions()[1].position).toBe(target)
-		expect(constraint.Position).toBe(target + root.AssemblyCenterOfMass - root.Position)
-		assert(handle:Update({ position = target + Vector3.yAxis, maxForce = 3000 }))
-		expect(constraint.Position).toBe(target + Vector3.yAxis + root.AssemblyCenterOfMass - root.Position)
-		expect(constraint.MaxForce).toBe(3000)
+	local target: Vector3 = Vector3.new(10, 125, 0)
+	local handle: KRF.PositionMotionHandle? = movement:HoldPosition({ position = target, maxForce = 2000 })
+	assert(handle, "Position handle must bind the welded assembly")
+	local constraint: AlignPosition = root:FindFirstChildOfClass("AlignPosition") :: AlignPosition
+	expect(root.AssemblyCenterOfMass).toBe(Vector3.new(3, 100, 0))
+	expect(constraint.Position).toBe(Vector3.new(13, 125, 0))
+	expect(constraint.Attachment0).toBe(root:FindFirstChildOfClass("Attachment"))
+	expect((constraint.Attachment0 :: Attachment).Position).toBe(Vector3.zero)
+	expect(constraint.ApplyAtCenterOfMass).toBe(true)
+	expect(movement:GetActiveMotions()[1].position).toBe(target)
+	offset.Massless = true
+	expect(movement:GetActiveMotions()[1].position).toBe(target)
+	expect(constraint.Position).toBe(target)
+	assert(handle:Update({ position = target + Vector3.yAxis, maxForce = 3000 }))
+	expect(constraint.Position).toBe(Vector3.new(10, 126, 0))
+	expect(movement:GetActiveMotions()[1].position).toBe(Vector3.new(10, 126, 0))
+	expect(constraint.MaxForce).toBe(3000)
+end)
+
+it("leaves assembly selection open after rejected impulses and native operation failures", function()
+	start({})
+
+	for _, mode: string in { "RejectedImpulse", "ImpulseFailure", "ActuatorFailure" } do
+		local actor: KRF.Actor, movement: KRF.MovementController, originalRoot: BasePart = createActor()
+
+		if mode == "RejectedImpulse" then
+			MotionActuator.ApplyImpulse = function(): (boolean, string?)
+				return false, "MotionImpulseRequiresServerOwnership"
+			end
+		elseif mode == "ImpulseFailure" then
+			MotionActuator.ApplyImpulse = function(): (boolean, string?)
+				error("NativeImpulseFailure")
+			end
+		else
+			MotionActuator.Update = function(): ()
+				error("NativeConfigurationFailure")
+			end
+		end
+
+		if mode == "ActuatorFailure" then
+			local handle: KRF.ForceMotionHandle?, reason: string? = movement:ApplyForce({ force = Vector3.one })
+			expect(handle).toBeNil()
+			expect(reason).toBe("MotionActuationFailed")
+		else
+			local applied: boolean, reason: string? = movement:ApplyImpulse(Vector3.one)
+			expect(applied).toBe(false)
+
+			expect(reason).toBe(
+				if mode == "RejectedImpulse" then "MotionImpulseRequiresServerOwnership" else "MotionActuationFailed"
+			)
+		end
+
+		MotionActuator.ApplyImpulse = applyImpulse
+		MotionActuator.Update = updateActuator
+
+		local replacement: Part = Instance.new("Part")
+		replacement.Parent = actor.model
+		assert(actor.model, "Actor must retain its Model after the failed operation")
+		actor.model.PrimaryPart = replacement
+		originalRoot:Destroy()
+		local handle: KRF.ForceMotionHandle?, reason: string? = movement:ApplyForce({ force = Vector3.one })
+		assert(handle, reason)
+		expect(#replacement:GetChildren()).toBe(2)
+		expect(#movement:GetActiveMotions()).toBe(1)
 	end
-)
+end)
+
+it("commits the first successful impulse binding without creating a sustained contribution", function()
+	start({})
+	local actor: KRF.Actor, movement: KRF.MovementController, originalRoot: BasePart = createActor()
+	local applied: boolean, reason: string? = movement:ApplyImpulse(Vector3.zero)
+	expect(applied).toBe(true)
+	expect(reason).toBeNil()
+	expect(#movement:GetActiveMotions()).toBe(0)
+	expect(#originalRoot:GetChildren()).toBe(0)
+
+	local replacement: Part = Instance.new("Part")
+	replacement.Parent = actor.model
+	assert(actor.model, "Actor must retain its Model after the impulse")
+	actor.model.PrimaryPart = replacement
+	originalRoot:Destroy()
+	local handle: KRF.ForceMotionHandle?, createReason: string? = movement:ApplyForce({ force = Vector3.one })
+	expect(handle).toBeNil()
+	expect(createReason).toBe("MotionAssemblyLost")
+	expect(#replacement:GetChildren()).toBe(0)
+end)
+
+it("preserves a successful reentrant binding when an outer actuator installation conflicts", function()
+	start({})
+	local actor: KRF.Actor, movement: KRF.MovementController, originalRoot: BasePart = createActor()
+
+	local replacement: Part = Instance.new("Part")
+	replacement.Parent = actor.model
+
+	local retained: KRF.ForceMotionHandle? = nil
+	local entered: boolean = false
+
+	local connection: RBXScriptConnection = originalRoot.ChildAdded:Connect(function()
+		if entered then
+			return
+		end
+
+		entered = true
+		assert(actor.model, "Actor must retain its Model during installation")
+		actor.model.PrimaryPart = replacement
+		retained = movement:ApplyForce({ force = Vector3.yAxis })
+	end)
+
+	local outer: KRF.ForceMotionHandle?, reason: string? = movement:ApplyForce({ force = Vector3.xAxis })
+	connection:Disconnect()
+	expect(outer).toBeNil()
+	expect(reason).toBe("MotionActuationFailed")
+	assert(retained, "The reentrant operation must retain its successful binding")
+	expect(#originalRoot:GetChildren()).toBe(0)
+	expect(#replacement:GetChildren()).toBe(2)
+	expect(#movement:GetActiveMotions()).toBe(1)
+	expect(retained:Update({ force = Vector3.one })).toBe(true)
+	local additional: KRF.VelocityMotionHandle? = movement:TargetVelocity({ velocity = Vector3.zero, maxForce = 200 })
+	assert(additional, "Subsequent operations must use the retained binding")
+	expect(#replacement:GetChildren()).toBe(4)
+end)
 
 it(
 	"retires externally removed resources and uses PrimaryPart despite an unrelated named root on non-Humanoids",
