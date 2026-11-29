@@ -7,6 +7,7 @@ import { CREATOR_VERSION } from "./compatibility.js";
 import { assertSetupSucceeded, createProject } from "./create.js";
 import { normalizeConfig } from "./options.js";
 import { promptForMissing } from "./prompts.js";
+import { updateSkill } from "./skill.js";
 
 /**
  * @typedef {{
@@ -29,6 +30,7 @@ function buildProgram(io) {
 		.option("--no-ci", "do not add a GitHub Actions workflow")
 		.option("--agents", "add AGENTS.md and the KRF skill for coding agents (default)")
 		.option("--no-agents", "do not add agent instructions or the KRF skill")
+		.option("--update-skill", "refresh both KRF skills in the current project, backing up the previous copies")
 		.option("--no-git", "do not initialize a Git repository")
 		.option("-y, --yes", "use defaults for every value not given; never prompt")
 		.version(CREATOR_VERSION, "-v, --version")
@@ -75,6 +77,13 @@ export async function runCreator(argv, io) {
 	try {
 		program.parse(argv, { from: "user" });
 		const flags = program.opts();
+		if (flags.updateSkill) {
+			if (program.args.length > 0) throw new KrfToolError("SkillUpdateArguments", "Run --update-skill from inside the game project without a project name.", { exitCode: ExitCode.usage });
+			const result = updateSkill(io.cwd);
+			io.stdout(`Updated both skills for KRF ${result.version} in ${result.root}.\n`);
+			if (result.backup) io.stdout(`Previous copies (including local edits): ${result.backup}\n`);
+			return ExitCode.ok;
+		}
 		let input = inputFromFlags(program.args[0], flags, program);
 
 		if (!flags.yes) {

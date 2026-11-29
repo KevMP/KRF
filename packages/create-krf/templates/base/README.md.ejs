@@ -31,6 +31,8 @@ This is a Hybrid project: Rojo syncs `src` and `Packages`, and `<%= name %>.rbxl
 <% if (options.agents) { -%>
 
 `AGENTS.md`, `CLAUDE.md` and the KRF skill tell coding agents how to build this game with KRF. The skill is in `.agents/skills/krf/` for Codex and `.claude/skills/krf/` for Claude Code; keep both copies the same.
+
+After upgrading KRF and running `wally install`, run `npm run skill:update` to refresh both copies. It checks the runtime version and saves the previous skill folders, including local edits, under `build/krf-skill-*/previous/`. Game code and agent instruction files are preserved. If the latest creator describes a different runtime, use `npx --yes create-krf@<version> --update-skill` with a creator release that ships your KRF version.
 <% } -%>
 
 ## Starter game

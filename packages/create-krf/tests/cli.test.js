@@ -206,6 +206,7 @@ test("the project's only npm dependency is the exact krf-tools release behind it
 		build: manifest.scripts.build,
 		test: "krf-tools test",
 		"test:studio": "krf-tools test-studio",
+		"skill:update": "npx --yes create-krf@latest --update-skill",
 		format: "stylua src tests",
 		check: manifest.scripts.check,
 		typecheck: manifest.scripts.typecheck,
@@ -227,7 +228,10 @@ test("the project's only npm dependency is the exact krf-tools release behind it
 		createDomain: "krf-tools create domain",
 		createPresentation: "krf-tools create presentation",
 	});
-	assert.doesNotMatch(JSON.stringify(manifest.scripts), /npx/);
+	// Updating the skill intentionally fetches a newer creator; everyday tooling stays pinned.
+	const { "skill:update": skillUpdate, ...pinnedScripts } = manifest.scripts;
+	assert.equal(skillUpdate, "npx --yes create-krf@latest --update-skill");
+	assert.doesNotMatch(JSON.stringify(pinnedScripts), /npx/);
 });
 
 test("the wizard and explicit flags create identical projects for every option combination", async (t) => {

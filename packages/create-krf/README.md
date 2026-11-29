@@ -29,6 +29,18 @@ is missing, then those tools and the Wally packages. Its only npm dependency is 
 creator itself was installed from a local `@kevmp/krf-tools` tarball, the project depends on that same
 tarball instead, so `npm install` works before the packages are published.
 
+## Update a game's skill
+
+After upgrading KRF and running `wally install`, run `npm run skill:update` in the game project. For an older project without that script:
+
+```bash
+npx --yes create-krf@latest --update-skill
+```
+
+This refreshes `.agents/skills/krf/` and `.claude/skills/krf/`, including their bundled reference docs. The previous folders, including local edits, are saved under `build/krf-skill-*/previous/`. Game code, `AGENTS.md` and `CLAUDE.md` are preserved. Review the skill changes in Git before committing them.
+
+The installed KRF version in `wally.lock` takes precedence over the exact pin in `wally.toml`. The command writes nothing if the creator's references describe a different version. In that case, use `npx --yes create-krf@<version> --update-skill` with a creator release that ships your installed KRF version.
+
 ## Options
 
 Without `--yes`, an interactive terminal asks for the name, mode, optional Full place names, CI workflow and agent files when they are not

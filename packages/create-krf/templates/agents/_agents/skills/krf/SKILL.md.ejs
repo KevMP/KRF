@@ -43,7 +43,9 @@ When a feature seems to need a custom timer, stat table or remote, look again fo
 
 ## Before you start
 
-These references describe KRF <%= runtime.version %>. Check the `KRF` entry in the game's `wally.toml`. If it pins a different version, the references may be out of date: check every API you use against the installed package's types in `Packages/_Index/`, and trust those types over the references.
+These references describe KRF <%= runtime.version %>. Check the installed `kevmp/krf` version in `wally.lock`, or the exact pin in `wally.toml` if the lockfile is absent. If it differs, run `npm run skill:update` from the game project, then reread this skill before writing gameplay code. In older projects without that npm script, run `npx --yes create-krf@latest --update-skill`.
+
+The command refreshes both `.agents/skills/krf/` and `.claude/skills/krf/`, keeping the previous copies under `build/krf-skill-*/previous/`. It refuses to install references for a different runtime version. If it reports a mismatch, use a creator release that ships the installed KRF version; don't change the game's KRF dependency just to update the skill. Until matching references are available, check APIs against the installed package's types in `Packages/_Index/` and trust those types over these references.
 
 ## How to work
 
