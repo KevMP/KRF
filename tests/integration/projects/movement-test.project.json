@@ -6,7 +6,16 @@
       "Packages": { "$className": "Folder", "KRF": { "$path": "../../../src" } }
     },
     "ServerScriptService": {
-      "MovementServer": { "$path": "../Movement/Server.server.luau" }
+      "Movement": {
+        "$className": "Folder",
+        "Server": { "$path": "../Movement/Server.server.luau" },
+        "Utils": { "$path": "../Movement/Utils" }
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "MovementClient": { "$path": "../Movement/Client.client.luau" }
+      }
     }
   }
 }

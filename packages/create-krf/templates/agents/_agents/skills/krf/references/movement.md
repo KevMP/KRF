@@ -20,11 +20,37 @@ WalkSpeed defaults to 16 and JumpPower to 50. Game Property definitions may over
 
 Actors without Humanoids remain valid. MovementController doesn't create a Humanoid or bind a replacement during the Actor's lifetime. Register each respawn as a new Actor.
 
-On unregister or explicit Controller destruction, KRF releases its observation and restores touched settings to their pre-attachment values if the original Humanoid remains attached to the bound Model. There are no public motion operations, movement events or client prediction APIs in this binding.
+On unregister or explicit Controller destruction, KRF releases its observation and restores touched settings to their pre-attachment values if the original Humanoid remains attached to the bound Model.
+
+## Launch, steer, push or hold an Actor
+
+Retrieve `actor:GetController("MovementController") :: KRF.MovementController` on the server. Choose the operation by physical intent:
+
+| Need | API | Ownership |
+| --- | --- | --- |
+| Instant knockback/launch | `ApplyImpulse(worldImpulse)` | One raw physical impulse, no handle |
+| Maintain a velocity | `TargetVelocity({ velocity = worldVelocity, maxForce = limit })` | Independent `VelocityMotionHandle` |
+| Apply continuing force | `ApplyForce({ force = worldForce })` | Independent `ForceMotionHandle` |
+| Drive/hold the root at a point | `HoldPosition({ position = worldPoint, maxForce = limit })` | Independent `PositionMotionHandle` |
+
+Creation returns `handle, nil` or `nil, reason`. Impulse and handle `Update(patch)` return `true, nil` or `false, reason`. Use `assert(handle, reason)` or handle the failure before using a result. Updates merge only that handle's supplied fields; invalid updates preserve its existing configuration. `Release()` is idempotent and doesn't reset momentum. A released handle cannot reactivate.
+
+All vectors are finite world-space `Vector3` values. Impulse has raw mass-times-velocity units: use `root.AssemblyMass * desiredVelocityChange` when you want a mass-independent launch. Velocity is studs/second; force uses Roblox force units. Velocity/position require a positive finite total-magnitude `maxForce`. Position optionally accepts positive finite `maxVelocity` (default 100 studs/second) and `responsiveness` in 5-200 (default 10). No automatic gravity compensation or lifetime is inferred.
+
+At the first usable operation KRF binds the direct HumanoidRootPart for a Model with a direct Humanoid, otherwise its explicitly designated PrimaryPart. Position means that root's origin, not the Model pivot or another Actor. Only its movable assembly is affected; disconnected parts aren't implicitly included. Missing/anchored/unusable roots fail while the Actor remains valid. After binding, root/assembly loss permanently retires motion and removes active constraints by the next simulation step; changing PrimaryPart doesn't retarget it. Register a replacement Actor for a replacement assembly.
+
+Multiple handles of every kind coexist physically, including opposing velocity/position goals. Target velocities aren't summed and KRF doesn't choose priorities or cancel another influence. Stronger holds may resist knockback even though the impulse was issued. Use separate world-position holds for an attacker and victim; the game chooses both targets and their sequencing. Don't implement a second motion Controller, anchor/weld Actors together, teleport them, or overwrite assembly velocity as a substitute.
+
+Consumers release handles at their own gameplay boundary. In an Action factory, keep each activation's handles in its private closure and release them explicitly from `onEnd` and `onInterrupt`; see [actions.md](actions.md). Finishing an Action without release intentionally leaves motion active. KRF supplies safety cleanup on Controller/Actor/assembly teardown only. Failed setup after creating one handle must release it before returning an error.
+
+`GetActiveMotions()` returns frozen historical value snapshots in creation order with `id`, `kind` and applicable settings. It exposes no actuators or replicated Motion view. Physical calls initially execute from the server under Roblox network ownership, including player Characters. They aren't a movement security model or automatic client prediction. Owner-client motion execution/prediction is separate planned work; don't add game remotes or another executor to imitate it.
+
+`ApplyImpulse` currently requires a server-owned assembly. Native server impulses didn't reach client-owned Characters under either automatic or manually assigned ownership, so KRF returns `false, "MotionImpulseRequiresServerOwnership"` before issuing one. Sustained constraints still work on owner clients. Read the API's execution-boundary notes before choosing ownership in game code; KRF doesn't transfer it to work around this limitation. The planned owner-client executor removes the player impulse restriction while preserving server-authoring methods.
 
 ## Exact APIs
 
-- [Movement guide](docs/movement/guide.md) and [Movement API](docs/movement/api.md): automatic attachment, field mapping and lifecycle.
+- [Movement guide](docs/movement/guide.md): knockback, updated velocity/force, separate attacker/victim holds and explicit Action cleanup examples.
+- [Movement API](docs/movement/api.md): configuration types, signatures, physical units, exact root selection, composition, snapshots, lifetime and stable failure reasons.
 
 ## Related references
 

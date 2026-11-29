@@ -2,6 +2,7 @@
 local ActorTypes = require(script.Parent.Parent.Actor.types)
 local PropertyTypes = require(script.Parent.Parent.Property.types)
 local MovementTypes = require(script.Parent.types)
+local MotionRuntime = require(script.Parent.utils.MotionRuntime)
 
 export type MovementController = MovementTypes.MovementController
 
@@ -10,6 +11,7 @@ local MovementController = {}
 function MovementController.new(actor: ActorTypes.Actor): MovementController
 	local controller: MovementController = {} :: MovementController
 	local model: Model? = actor.model
+	local motion: MotionRuntime.Runtime = MotionRuntime.new(model)
 	local humanoid: Humanoid? = if model ~= nil then model:FindFirstChildOfClass("Humanoid") else nil
 	local properties = actor:GetController("PropertyController") :: PropertyTypes.InternalPropertyController?
 	local disconnect: (() -> ())? = nil
@@ -19,6 +21,32 @@ function MovementController.new(actor: ActorTypes.Actor): MovementController
 	local originalUseJumpPower: boolean? = if humanoid ~= nil then humanoid.UseJumpPower else nil
 	local touchedWalkSpeed: boolean = false
 	local touchedJumpPower: boolean = false
+
+	function controller:ApplyImpulse(impulse: Vector3): (boolean, string?)
+		return motion:ApplyImpulse(impulse)
+	end
+
+	function controller:TargetVelocity(
+		options: MovementTypes.VelocityMotionOptions
+	): (MovementTypes.VelocityMotionHandle?, string?)
+		return motion:Create("Velocity", options)
+	end
+
+	function controller:ApplyForce(
+		options: MovementTypes.ForceMotionOptions
+	): (MovementTypes.ForceMotionHandle?, string?)
+		return motion:Create("Force", options)
+	end
+
+	function controller:HoldPosition(
+		options: MovementTypes.PositionMotionOptions
+	): (MovementTypes.PositionMotionHandle?, string?)
+		return motion:Create("Position", options)
+	end
+
+	function controller:GetActiveMotions(): { MovementTypes.MotionSnapshot }
+		return motion:GetActiveMotions()
+	end
 
 	local function apply(names: { string }): ()
 		local boundHumanoid: Humanoid? = humanoid
@@ -63,6 +91,7 @@ function MovementController.new(actor: ActorTypes.Actor): MovementController
 		end
 
 		destroyed = true
+		motion:Destroy()
 
 		if disconnect ~= nil then
 			disconnect()
