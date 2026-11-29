@@ -198,4 +198,4 @@ Then start a local server with two players from Studio's Test tab. Break through
 
 ## Next
 
-In [Join a sect](./join-a-sect), we'll let players choose a technique and use it alongside Meditate and Breakthrough.
+In [Learn two attacks](./learn-attacks.md), you'll spend Qi on Flame Palm and Frost Wave.

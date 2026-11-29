@@ -48,6 +48,6 @@ Use [Presentation](./presentation/guide) to run client visuals when a delivered 
 
 ## Start building
 
-[Build a cultivation game](/tutorial/) walks through these ideas in a working project: gathering Qi, meditating, advancing through realms and joining a sect.
+[Build a cultivation game](/tutorial/) walks through these ideas in a working project: gathering Qi, advancing through realms and using two attack techniques with predicted animations and hit effects.
 
 To integrate KRF into an existing game, start with [Initialization](./getting-started/initialization). Each system's guide explains how to use it and how it interacts with the others; its API page gives signatures, data shapes, events and failure behavior.

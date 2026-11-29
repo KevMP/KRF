@@ -117,4 +117,4 @@ Press Play and leave F alone for a moment. Qi should increase by 1 per second. H
 
 ## Next
 
-In [Meditate](./meditate), we'll turn the starter's Focus Action into the game's meditation ability.
+In [Meditate](./meditate.md), we'll turn the starter's Focus Action into the game's meditation ability.

@@ -1,8 +1,8 @@
 ---
 title: Test the game
-sidebar_label: 6. Test the game
-sidebar_position: 7
-description: Test how realm progression affects each character's Qi, then check code quality and server/client startup.
+sidebar_label: 7. Test the game
+sidebar_position: 8
+description: Test realm progression and attack behavior, then check code quality, multiplayer startup and predicted effects.
 ---
 
 # Test the game
@@ -77,9 +77,12 @@ describe("Cultivation", function()
 		local first: KRF.Actor = registerCharacter()
 		local second: KRF.Actor = registerCharacter()
 		local firstCultivation: Cultivation.Cultivation = first:GetController("Cultivation") :: Cultivation.Cultivation
-		local secondCultivation: Cultivation.Cultivation = second:GetController("Cultivation") :: Cultivation.Cultivation
-		local firstResources: KRF.ResourceController = first:GetController("ResourceController") :: KRF.ResourceController
-		local secondResources: KRF.ResourceController = second:GetController("ResourceController") :: KRF.ResourceController
+		local secondCultivation: Cultivation.Cultivation =
+			second:GetController("Cultivation") :: Cultivation.Cultivation
+		local firstResources: KRF.ResourceController =
+			first:GetController("ResourceController") :: KRF.ResourceController
+		local secondResources: KRF.ResourceController =
+			second:GetController("ResourceController") :: KRF.ResourceController
 
 		assert(firstResources:SetCurrent("Qi", 40))
 
@@ -109,6 +112,18 @@ The command will run the Jest specs in `tests` inside Roblox Studio and report a
 
 It will also run the starter's `tests/Definitions.spec.luau`. That spec checks that IDs are unique within each Property, Tag, Resource and Action catalog, including definitions we've added to those catalogs. It doesn't exercise the abilities themselves.
 
+## Test the attacks
+
+Copy `tests/Techniques.Combat.spec.luau` from the [companion files](../../static/tutorial/companion.zip) into your game's `tests` folder, then run `npm test` again.
+
+These tests initialize the real game catalogs and register target Actors. They check that Flame Palm spends Qi once and burns only the nearest target, Frost hits several targets and restores movement speed after Chilled expires, and an unaffordable cast applies neither a cooldown nor damage. They also check interruption during windup and targets behind a wall.
+
+The status tests wait for the normal update loop, so this suite takes a few seconds to finish.
+
+The fixture gives each attacker full Qi before the request. It controls KRF's test clocks so windups, cooldowns and Tag expiry can be checked without waiting on wall-clock timers. Those clock hooks belong in tests only.
+
+These assertions cover server gameplay. They won't prove that a texture loaded, a cast animation moved the rig or a predicted hit was matched to its confirmed Hint.
+
 ## Check formatting and types
 
 The starter also has a command for catching formatting, lint and type errors:
@@ -129,16 +144,22 @@ npm run test:studio
 
 The smoke test will build a copy of the place and start a server with two clients. It will check that each character registers as an Actor and appears on its client as an ActorView. Startup failures will be reported in the command's output.
 
-It won't press F, attempt a breakthrough or choose a sect. Keep using the earlier chapters' play steps to check those behaviors; the smoke test covers startup.
+It won't press the ability buttons or confirm attack damage. Keep using the earlier chapters' play steps to check those behaviors; the smoke test covers startup.
+
+## Check the finished game with two players
+
+Start a local server with two clients and repeat the attack checks from [Animate the attacks](./animate-attacks.md#try-it). Confirm that both players see casts and impacts, while only the server changes Health. Add network latency and check that neither the local cast nor a matching predicted impact is replayed when its authoritative message arrives. Damage labels should appear only from the confirmed Hint.
+
+Remove an enemy while its effects are active, reset a character during a cast and try a rejected request with too little Qi. Effects must clean up, and the new character must receive its controls. A player joining while an enemy is Burning should see the current aura without replaying its old impact burst.
 
 ## Where to go from here
 
-You can now gather Qi, advance through realms and choose a sect technique. If you'd like to build on the game, here are a few places to start:
+You can now gather Qi, advance through realms and use two attack techniques with predicted animations and cosmetic impacts. If you'd like to build on the game, here are a few places to start:
 
 - Add an aimed technique by declaring [Action request parameters](/reference/actions/requests) and supplying them from an [input policy](/reference/actions/routes).
 - Try a double tap, long hold or key sequence using [input recognition](/reference/input/recognition).
 - Keep a character's private progression visible only to its player with an [owner-only replication domain](/reference/replication/guide).
-- Send disposable cosmetic messages with [Hints](/reference/hints/guide).
+- Add a charged attack, keeping its gameplay timer on the server and its charge effect in Presentation.
 - Let players change their controls with [ClientControls](/reference/controls/guide).
 
 For more ways to use Qi, including cooldowns and charges, see [Resources](/reference/resources/guide).

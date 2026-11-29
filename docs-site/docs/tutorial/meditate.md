@@ -39,6 +39,8 @@ return Meditate
 
 Everyone should be able to meditate, so we'll keep `autoGrant` enabled. While the Action runs, `activeTags` will apply the Meditating Tag. Including that same Tag in `blockedTags` will prevent a second meditation from starting on the character.
 
+Remove the starter's Focus effect and prediction policy now that we've replaced that Action. Delete `src/client/Presentations/Focus.luau`, `src/client/ActionPredictionPolicies/Focus.luau` and `src/shared/ActionRequirements/Focus.luau`. Keep the catalog `init.luau` files and their startup wiring. We'll add predicted effects for the attacks in [Animate the attacks](./animate-attacks.md).
+
 The `onStopRequested` callback will end meditation by calling `context:End()` when the server receives Stop. KRF will remove the active Tag if the Action ends or gets interrupted.
 
 ## Keep the bonus while meditating
@@ -125,4 +127,4 @@ Press Play and hold F while Qi is below 100. You should see `Meditating` beside 
 
 ## Next
 
-We'll give players a reason to save Qi: a [breakthrough](./break-through) to a higher realm.
+We'll give players a reason to save Qi: a [breakthrough](./break-through.md) to a higher realm.
