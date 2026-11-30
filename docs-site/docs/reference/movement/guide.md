@@ -73,14 +73,14 @@ Create separate handles for steering and a continuing push. Change either withou
 
 ```lua
 local movement = actor:GetController("MovementController") :: KRF.MovementController
-local steering = movement:TargetVelocity({
+local steering: KRF.VelocityMotionHandle? = movement:TargetVelocity({
 	velocity = Vector3.new(12, 4, 0),
 	maxForce = 20000,
 })
 if not steering then
 	return
 end
-local push = movement:ApplyForce({ force = Vector3.new(0, 500, 0) })
+local push: KRF.ForceMotionHandle? = movement:ApplyForce({ force = Vector3.new(0, 500, 0) })
 if not push then
 	steering:Release()
 	return
@@ -109,11 +109,11 @@ local victimRoot: BasePart = (if victimModel:FindFirstChildOfClass("Humanoid")
 	else victimModel.PrimaryPart) :: BasePart
 victimMovement:ApplyImpulse(Vector3.new(0, 25, 0) * victimRoot.AssemblyMass)
 
-local victimHold = victimMovement:HoldPosition({ position = victimPoint, maxForce = 30000 })
+local victimHold: KRF.PositionMotionHandle? = victimMovement:HoldPosition({ position = victimPoint, maxForce = 30000 })
 if not victimHold then
 	return
 end
-local attackerHold = attackerMovement:HoldPosition({ position = attackerPoint, maxForce = 30000 })
+local attackerHold: KRF.PositionMotionHandle? = attackerMovement:HoldPosition({ position = attackerPoint, maxForce = 30000 })
 if not attackerHold then
 	victimHold:Release()
 	return
@@ -149,7 +149,7 @@ local function createLift(): KRF.ActionDefinition
 		autoGrant = true,
 		onStart = function(context: KRF.ActionExecutionContext): ()
 			local movement = context.actor:GetController("MovementController") :: KRF.MovementController
-			local created, reason = movement:HoldPosition({ position = Vector3.new(0, 25, 0), maxForce = 20000 })
+			local created: KRF.PositionMotionHandle?, reason: string? = movement:HoldPosition({ position = Vector3.new(0, 25, 0), maxForce = 20000 })
 			if not created then
 				context:Interrupt(reason or "MotionUnavailable")
 				return
