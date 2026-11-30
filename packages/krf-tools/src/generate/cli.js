@@ -4,7 +4,7 @@ import { TOOLS_COMMAND, TOOLS_VERSION } from "../compatibility.js";
 import { ExitCode, KrfToolError, formatError } from "../errors.js";
 import { applyProjectChanges } from "../files.js";
 import { CATALOGS, KINDS, PRESENTATION_EVENTS } from "./catalogs.js";
-import { assertPresentationSupport, createConsumer, findProjectRoot, readKrfDependency, supportsActionPrediction } from "./consumer.js";
+import { assertMovementPredictionSupport, assertPresentationSupport, createConsumer, findProjectRoot, readKrfDependency, supportsActionPrediction } from "./consumer.js";
 import { planGeneration, projectCatalog } from "./plan.js";
 import { promptForMissing } from "./prompts.js";
 import { errorResult, exitCodeOf, formatResult, resultOf } from "./report.js";
@@ -22,6 +22,10 @@ const repeat = (flags, description, key) => ({ flags, description: `${descriptio
 const field = (flags, what, key) => repeat(flags, `a field of the ${what}, such as Amount:U8; types are ${SCHEMA_TYPES_HELP}`, key);
 
 const KIND_OPTIONS = {
+	"movement-prediction": [
+		{ flags: "--action-id <id>", description: "exact Action ID; also sets the module name unless --name is given", key: "actionId" },
+		{ flags: "--motion <kind>", description: "Impulse, Velocity, Force or Position (default: Impulse)", key: "motion" },
+	],
 	action: [
 		{ flags: "--recipe <recipe>", description: "instant, channel, held or toggle (default: instant)", key: "recipe" },
 		{ flags: "--duration <seconds>", description: "how long the channel recipe runs (default: 1)", key: "duration" },
@@ -89,6 +93,7 @@ const KIND_OPTIONS = {
 };
 
 const EXAMPLES = {
+	"movement-prediction": "--action-id Dash --motion Impulse --yes",
 	action: "--name Fireball --recipe channel --duration 2 --cost Mana=10 --active-tag Casting --requestable --yes",
 	tag: "--name Slowed --duration 3 --property WalkSpeed:multiply=0.5 --yes",
 	resource: "--name Stamina --max MaxStamina --regen 5 --yes",
@@ -147,7 +152,12 @@ function inputFrom(command, keys) {
 	for (const [attribute, key] of keys) {
 		if (command.getOptionValueSource(attribute) === "cli") options[key] = flags[attribute];
 	}
-	return { name: flags.name, id: flags.id, output: flags.output, options };
+	const actionId = options.actionId;
+	delete options.actionId;
+	if (actionId !== undefined && flags.id !== undefined && actionId !== flags.id) {
+		throw new KrfToolError("InvalidArguments", "--action-id and --id must agree.", { exitCode: ExitCode.usage });
+	}
+	return { name: flags.name, id: actionId ?? flags.id, output: flags.output, options };
 }
 
 function usageError(error) {
@@ -175,6 +185,7 @@ export async function runGenerator(argv, io) {
 
 		const request = normalizeRequest(kind, input);
 		if (kind === "presentation") assertPresentationSupport(consumer, krf.version);
+		if (kind === "movement-prediction") assertMovementPredictionSupport(consumer, krf.version);
 		const plan = planGeneration(consumer, request, krf.alias, { prediction: supportsActionPrediction(consumer, krf.version) });
 		if (!flags.dryRun && plan.status !== "already-exists") applyProjectChanges(root, plan.changes);
 

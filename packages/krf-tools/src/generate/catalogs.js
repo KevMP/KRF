@@ -31,7 +31,7 @@ export const CLIENT_STARTUP = Object.freeze({
 	side: "Client",
 	source: "src/client",
 	file: "src/client/Startup.client.luau",
-	fields: Object.freeze(["actionRequestSchemas", "actionInputPolicies", "actionPredictionPolicies", "presentations"]),
+	fields: Object.freeze(["actionRequestSchemas", "actionInputPolicies", "actionPredictionPolicies", "movementPredictions", "presentations"]),
 });
 
 export const PRESENTATION_EVENTS = Object.freeze([
@@ -50,6 +50,20 @@ const catalog = (entry, startup = SERVER_STARTUP) =>
 	Object.freeze({ idField: "id", ...entry, startup, defaultFolder: `${startup.source}/${entry.folder}` });
 
 export const CATALOGS = Object.freeze({
+	"movement-prediction": catalog(
+		{
+			kind: "movement-prediction",
+			script: "createMovementPrediction",
+			label: "Movement prediction",
+			field: "movementPredictions",
+			folder: "MovementPredictions",
+			type: "MovementPredictions",
+			variable: "movementPredictions",
+			idField: "actionId",
+			map: true,
+		},
+		CLIENT_STARTUP,
+	),
 	action: catalog({ kind: "action", script: "createAction", label: "Action", field: "actions", folder: "Actions", type: "ActionFactory", variable: "actions" }),
 	tag: catalog({ kind: "tag", script: "createTag", label: "Tag", field: "tags", folder: "Tags", type: "TagDefinition", variable: "tags" }),
 	resource: catalog({

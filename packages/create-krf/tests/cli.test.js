@@ -229,6 +229,7 @@ test("the project's only npm dependency is the exact krf-tools release behind it
 		createHint: "krf-tools create hint",
 		createDomain: "krf-tools create domain",
 		createPresentation: "krf-tools create presentation",
+		createMovementPrediction: "krf-tools create movement-prediction",
 	});
 	// Updating the skill intentionally fetches a newer creator; everyday tooling stays pinned.
 	const { "skill:update": skillUpdate, ...pinnedScripts } = manifest.scripts;

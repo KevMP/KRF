@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { KRF_RUNTIME } from "@kevmp/krf-tools";
+import { KRF_RUNTIME, SUPPORTED_KRF_VERSIONS } from "@kevmp/krf-tools";
 
 import { CREATOR_VERSION } from "../src/compatibility.js";
 
@@ -14,6 +14,12 @@ test("pins exact creator and runtime versions", () => {
 	assert.match(CREATOR_VERSION, SEMVER);
 	assert.match(KRF_RUNTIME.version, SEMVER);
 	assert.equal(KRF_RUNTIME.package, "kevmp/krf");
+});
+
+test("includes the bundled runtime pin in a unique list of supported release versions", () => {
+	assert.ok(SUPPORTED_KRF_VERSIONS.includes(KRF_RUNTIME.version));
+	assert.equal(new Set(SUPPORTED_KRF_VERSIONS).size, SUPPORTED_KRF_VERSIONS.length);
+	for (const version of SUPPORTED_KRF_VERSIONS) assert.match(version, SEMVER);
 });
 
 test("depends on the krf-tools version in this repository", () => {
