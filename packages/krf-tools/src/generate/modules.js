@@ -98,6 +98,7 @@ export function renderDefinition(request, alias, { requirements, predict = false
 }
 
 export function renderLoader(kind, alias) {
+	if (CATALOGS[kind].map) return renderMapLoader(CATALOGS[kind].type, alias);
 	return renderTemplate(`${TEMPLATES}loader.luau.ejs`, { catalog: CATALOGS[kind], alias });
 }
 

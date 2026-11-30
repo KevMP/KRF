@@ -239,3 +239,13 @@ npm run createPresentation -- --name SwingHighlight --event Action.Started --sou
 `--source-id` selects the exact game-defined ID. `--no-predict` turns off prediction for an `Action.Started` entry. `--event` defaults to `Action.Started`. Other entries are `Action.Ended`, `Action.Interrupted`, `Tag.Added`, `Tag.Refreshed`, `Tag.Removed`, `Tag.Expired`, `Resource.Changed` and `Hint.Received`.
 
 The generator writes a `KRF.PresentationDefinition` under `src/client/Presentations`. On first use it adds the descendant loader and passes it to `KRF.Client.Init` through `presentations`. Edit `create(context)` in the module to add the visual. Register cleanup with `context:Own` and call `context:Finish()` when the visual is done. An `Action.Started` entry whose Action has a prediction policy gets `predict = true`, so it also starts on the caster's client before the server answers; `next` says how to end it. `--no-predict` leaves it out. See [presentation.md](presentation.md#predict-every-action-players-start).
+
+## createMovementPrediction
+
+```bash
+npm run createMovementPrediction -- --action-id Dash --yes
+```
+
+`--action-id` is the exact Action ID and defaults the module name to its last segment. `--name` overrides the PascalCase file name. `--motion` selects an `Impulse` (default), `Velocity`, `Force` or `Position` descriptor example. Common flags such as `--output`, `--dry-run`, `--json` and `--yes` apply.
+
+The generator writes a `KRF.MovementPredictions` map under `src/client/MovementPredictions`, adds a `MergeDescendants` loader and wires recognized client startup through `movementPredictions`. Custom wiring receives manual instructions. Implement the generated `predict` callback, which initially returns `nil`, to return a world-space `KRF.MotionSpec` without physics side effects. Register the same Action ID in shared request schemas and client Action prediction policies, then apply matching motion in the server Action with its request association. Missing schema/policy entries produce warnings; the generator does not create or modify them. See [movement.md](movement.md).

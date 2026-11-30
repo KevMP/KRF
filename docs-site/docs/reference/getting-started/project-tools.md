@@ -59,6 +59,7 @@ The generator writes a typed `--!strict` module. Catalog loaders discover genera
 | `createCommand` | `src/server/Commands` | `commands` |
 | `createHint` | `src/server/Hints` | `hints` |
 | `createPresentation` | `src/client/Presentations` | `presentations` |
+| `createMovementPrediction` | `src/client/MovementPredictions` | `movementPredictions` (Action-ID-keyed map) |
 
 If startup already supplies a catalog from a different folder, generation follows that folder where it can recognize the wiring. A generated definition still needs authored behavior and valid references. Resolve warnings about unknown Tags, Resources, Properties or Actions before starting the game.
 
@@ -77,6 +78,17 @@ Generator defaults are template choices. `createResource` enables automatic assi
 | `--help` | The selected generator's complete option list |
 
 Without `--yes`, a terminal wizard asks for missing choices. Noninteractive and JSON calls use defaults. For machine-readable output, suppress npm's own banner with `npm run --silent createTag -- --name Winded --yes --json`.
+
+### Movement prediction definitions
+
+```bash
+npm run createMovementPrediction -- --action-id Dash --yes
+npm run createMovementPrediction -- --action-id Combat.Dash --motion Velocity --yes --dry-run --json
+```
+
+`--action-id` selects the exact Action ID and defaults the module name to its last segment. Use `--name` to choose another PascalCase file name. `--motion` selects an `Impulse` (default), `Velocity`, `Force` or `Position` descriptor example. The generator writes a typed `KRF.MovementPredictions` map, creates its `MergeDescendants` loader and wires recognized client startup through `movementPredictions`. Customized loaders and startup receive manual wiring instructions.
+
+The generated `predict` callback returns `nil` until you implement it. Replace the stub with a world-space `KRF.MotionSpec` computed from the admitted request parameters. Keep it synchronous and free of physics side effects. The Action also needs a shared request schema, a client Action prediction policy and matching server motion; generating a requestable Action supplies the first two. Missing entries produce warnings. A runtime without Movement prediction support is rejected before writing. See the [Movement guide](../movement/guide) for the server motion association and reconciliation contract.
 
 ### Presentation entries
 

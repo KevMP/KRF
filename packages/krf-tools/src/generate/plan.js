@@ -115,12 +115,24 @@ function referenceWarnings(consumer, request, folders) {
 		missing("property", [...new Set(sources.map((source) => source.propertyName))], BUILT_IN_PROPERTY_IDS);
 	}
 	if (request.kind === "controller") missing("controller", request.options.dependsOn, BUILT_IN_CONTROLLER_KEYS);
+	if (request.kind === "movement-prediction") {
+		for (const [folder, field] of [[ACTION_REQUESTS_FOLDER, "actionRequestSchemas"], [ACTION_PREDICTION_POLICIES_FOLDER, "actionPredictionPolicies"]]) {
+			if (findMapEntry(consumer, folder, request.id) === undefined) {
+				warnings.push(`No '${request.id}' entry was found in ${folder}; Movement prediction requires ${field} for that Action ID. Check customized catalogs manually.`);
+			}
+		}
+	}
 	return warnings;
 }
 
 function nextSteps(request, file, { requirements, predict }) {
 	const { id, options } = request;
 	switch (request.kind) {
+		case "movement-prediction":
+			return [
+				`Implement predict in ${file}; return a MotionSpec or nil to skip. Keep physics side effects on the server.`,
+				`Register ${id} in shared Action request schemas and client actionPredictionPolicies; the server Action must apply the matching motion with its request association.`,
+			];
 		case "action":
 			return [
 				...(options.requestable
@@ -269,21 +281,26 @@ function instancePath(root, folder, file) {
 function loaderManual(consumer, request, own, alias, plan) {
 	const catalog = CATALOGS[request.kind];
 	const loader = `${own.folder}/init.luau`;
+	const helper = catalog.map ? MERGE_DESCENDANTS_FILE : REQUIRE_DESCENDANTS_FILE;
 
-	if (loaderState(consumer, own.folder) === "custom") {
+	if (loaderState(consumer, own.folder, catalog.map ? MAP_LOADER : CATALOG_LOADER) === "custom") {
 		plan.manual.push({
 			file: loader,
-			instruction: `This loader is customized, so the generator did not edit it. Add the new module to the list it returns; ${catalog.variable} is the starter's name for that list, so use your own name if it differs.`,
-			lines: [`table.insert(${catalog.variable}, require(${instancePath("script", own.folder, plan.file)}))`],
+			instruction: catalog.map
+				? `This loader is customized, so the generator did not edit it. Merge the new module's entries into the map it returns; ${catalog.variable} is the starter's variable name, so use your own name if it differs.`
+				: `This loader is customized, so the generator did not edit it. Add the new module to the list it returns; ${catalog.variable} is the starter's name for that list, so use your own name if it differs.`,
+			lines: catalog.map
+				? [`for actionId, definition in require(${instancePath("script", own.folder, plan.file)}) do`, `\t${catalog.variable}[actionId] = definition`, "end"]
+				: [`table.insert(${catalog.variable}, require(${instancePath("script", own.folder, plan.file)}))`],
 		});
 		return;
 	}
 
 	plan.manual.push({
 		file: loader,
-		instruction: consumer.stat(REQUIRE_DESCENDANTS_FILE)?.isFile()
+		instruction: consumer.stat(helper)?.isFile()
 			? `${own.folder} has no loader. Create ${loader} with these lines.`
-			: `${own.folder} has no loader. Create ${loader} with these lines; it also needs ${REQUIRE_DESCENDANTS_FILE}, which this project does not have, so add that helper or build the list another way.`,
+			: `${own.folder} has no loader. Create ${loader} with these lines; it also needs ${helper}, which this project does not have, so add that helper or build the list another way.`,
 		lines: renderLoader(request.kind, alias).trimEnd().split("\n"),
 	});
 }
@@ -292,7 +309,7 @@ function wireCatalog(consumer, request, own, alias, plan) {
 	const catalog = CATALOGS[request.kind];
 	const { startup } = own;
 	const target = catalog.startup;
-	const loader = loaderState(consumer, own.folder);
+	const loader = loaderState(consumer, own.folder, catalog.map ? MAP_LOADER : CATALOG_LOADER);
 
 	if (own.wiring.state === "wired") {
 		if (loader !== "recognized") loaderManual(consumer, request, own, alias, plan);
@@ -302,13 +319,15 @@ function wireCatalog(consumer, request, own, alias, plan) {
 	if (own.wiring.state === "custom") {
 		plan.manual.push({
 			file: target.file,
-			instruction: `${catalog.field} in KRF.${target.side}.Init is customized, so the generator cannot tell where that list is built. Require the module with the other requires, then add ${request.name} to the list you pass as ${catalog.field}.`,
+			instruction: catalog.map
+				? `${catalog.field} in KRF.${target.side}.Init is customized. Require the module, then merge its Action ID entries into the map you pass as ${catalog.field}.`
+				: `${catalog.field} in KRF.${target.side}.Init is customized, so the generator cannot tell where that list is built. Require the module with the other requires, then add ${request.name} to the list you pass as ${catalog.field}.`,
 			lines: [`local ${request.name} = require(${instancePath("script.Parent", target.source, plan.file)})`],
 		});
 		return;
 	}
 
-	if (loader === "missing" && consumer.stat(REQUIRE_DESCENDANTS_FILE)?.isFile()) {
+	if (loader === "missing" && consumer.stat(catalog.map ? MERGE_DESCENDANTS_FILE : REQUIRE_DESCENDANTS_FILE)?.isFile()) {
 		plan.changes.push({ kind: "create", path: `${own.folder}/init.luau`, contents: renderLoader(request.kind, alias) });
 	} else if (loader !== "recognized") {
 		loaderManual(consumer, request, own, alias, plan);
@@ -350,7 +369,9 @@ export function planGeneration(consumer, request, alias, { prediction = false } 
 		}
 	}
 
-	const duplicate = findDefinition(consumer, [...new Set([own.folder, catalog.defaultFolder])], request.id);
+	const duplicate = [...new Set([own.folder, catalog.defaultFolder])].map((folder) => catalog.map
+		? findMapEntry(consumer, folder, request.id)
+		: findDefinition(consumer, [folder], request.id)).find(Boolean);
 	if (duplicate) {
 		throw new KrfToolError("DuplicateId", `${duplicate} already defines the ${catalog.label} '${request.id}'.`, {
 			hint: "Choose another --name or --id. Nothing was written.",

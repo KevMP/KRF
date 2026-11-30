@@ -4,6 +4,7 @@ import path from "node:path";
 import {
 	KRF_RUNTIME,
 	KRF_VERSIONS_BEFORE_ACTION_PREDICTION,
+	KRF_VERSIONS_BEFORE_MOVEMENT_PREDICTION,
 	KRF_VERSIONS_BEFORE_PRESENTATION,
 	SUPPORTED_KRF_VERSIONS,
 	TOOLS_PACKAGE,
@@ -119,6 +120,14 @@ export function assertPresentationSupport(consumer, version) {
 
 	throw new KrfToolError("PresentationRuntimeUnsupported", `KRF ${version} does not include Presentation.`, {
 		hint: "Install a KRF release with Presentation support and update wally.lock before running createPresentation.",
+	});
+}
+
+export function assertMovementPredictionSupport(consumer, version) {
+	// Movement prediction was added after 0.3.0. Local installs can include it before a version bump.
+	if (runtimeIncludes(consumer, version, KRF_VERSIONS_BEFORE_MOVEMENT_PREDICTION, "src/client/Movement/MovementPredictionValidator.luau")) return;
+	throw new KrfToolError("MovementPredictionRuntimeUnsupported", `KRF ${version} does not include Movement prediction.`, {
+		hint: "Install a KRF release with Movement prediction support and update wally.lock before running createMovementPrediction.",
 	});
 }
 

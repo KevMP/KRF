@@ -14,6 +14,18 @@ See [Project tools](https://kevmp.github.io/KRF/reference/getting-started/projec
 `create*` scripts, their options, result statuses and exit codes. Each release generates code for the `kevmp/krf` versions
 in `SUPPORTED_KRF_VERSIONS`.
 
+For Movement prediction definitions, run `npm run createMovementPrediction -- --action-id Dash --yes`.
+Use `--motion Impulse|Velocity|Force|Position` to select a descriptor example. The generated callback returns
+`nil` until implemented, and its Action-ID-keyed map is wired through `Client.Init.movementPredictions`.
+
+The bundled `src/runtime.json` owns the new-project runtime pin and previously supported versions.
+Release preparation updates it with `wally.toml` and preserves the previous pin in the support list.
+Package tests reject a pin that drifts from the repository's Wally version. Unknown future releases
+remain unsupported by already-published tools. After releasing KRF, publish new npm package versions
+through the separate npm release workflow and update existing projects' pinned tools when upgrading
+their runtime. Existing projects also need to add
+`"createMovementPrediction": "krf-tools create movement-prediction"` to their npm scripts.
+
 | Export | Purpose |
 | --- | --- |
 | `runGenerator(argv, io)` | Runs `krf-tools create <kind>` and returns its exit code. |

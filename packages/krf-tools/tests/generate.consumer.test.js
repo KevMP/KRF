@@ -8,6 +8,7 @@ import { KRF_RUNTIME } from "../src/compatibility.js";
 import { assertPathAvailable, createConsumer, findDefinition, findProjectRoot, readKrfDependency } from "../src/generate/consumer.js";
 
 const LOCK = (version) => `[[package]]\nname = "my-game/my-game"\nversion = "0.0.0"\n\n[[package]]\nname = "kevmp/krf"\nversion = "${version}"\ndependencies = []\n`;
+const UNSUPPORTED_VERSION = `${Number(KRF_RUNTIME.version.split(".")[0]) + 1}.0.0`;
 
 function project(t, files) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "krf-consumer-"));
@@ -32,8 +33,10 @@ test("reads the installed KRF version from wally.lock, or an exact wally.toml pi
 test("refuses projects whose KRF version the generator cannot vouch for", (t) => {
 	assert.throws(() => dependency(t, { "wally.toml": "[dependencies]\n" }), { code: "KrfDependencyMissing" });
 	assert.throws(() => dependency(t, { "wally.toml": '[dependencies]\nKRF = "kevmp/krf@0.1"\n' }), { code: "KrfVersionUnresolved", hint: /npm install/ });
-	assert.throws(() => dependency(t, { "wally.toml": '[dependencies]\nKRF = "kevmp/krf@=0.4.0"\n' }), { code: "KrfVersionUnsupported", message: /this project uses 0\.4\.0/ });
-	assert.throws(() => dependency(t, { "wally.toml": '[dependencies]\nKRF = "kevmp/krf@=0.1.0"\n', "wally.lock": LOCK("0.3.1") }), { code: "KrfVersionUnsupported", hint: /npm install --save-dev --save-exact @kevmp\/krf-tools@/ });
+	assert.throws(() => dependency(t, { "wally.toml": `[dependencies]\nKRF = "kevmp/krf@=${UNSUPPORTED_VERSION}"\n` }), {
+		code: "KrfVersionUnsupported", message: new RegExp(`this project uses ${UNSUPPORTED_VERSION.replaceAll(".", "\\.")}`),
+	});
+	assert.throws(() => dependency(t, { "wally.toml": '[dependencies]\nKRF = "kevmp/krf@=0.1.0"\n', "wally.lock": LOCK(UNSUPPORTED_VERSION) }), { code: "KrfVersionUnsupported", hint: /npm install --save-dev --save-exact @kevmp\/krf-tools@/ });
 	assert.throws(() => dependency(t, { "wally.toml": '[dependencies]\n"K-R-F" = "kevmp/krf@=0.1.0"\n' }), { code: "KrfAliasUnsupported" });
 });
 

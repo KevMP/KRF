@@ -181,6 +181,7 @@ export const ENTRY_PROBLEMS = Object.freeze({
 });
 
 export const OPTION_DEFAULTS = Object.freeze({
+	"movement-prediction": Object.freeze({ motion: "Impulse" }),
 	action: Object.freeze({ recipe: "instant", duration: 1, requestable: false, autoGrant: false }),
 	tag: Object.freeze({ visibility: "ServerOnly", duplicateBehavior: "Ignore" }),
 	resource: Object.freeze({ max: "100", visibility: "ServerOnly", autoAssign: true }),
@@ -196,6 +197,9 @@ const visibility = z.enum(["ServerOnly", "ClientVisible"]);
 const networkTarget = z.enum(["Actor", "None"]);
 
 const OPTION_SCHEMAS = {
+	"movement-prediction": z.strictObject({
+		motion: z.enum(["Impulse", "Velocity", "Force", "Position"]).default(OPTION_DEFAULTS["movement-prediction"].motion),
+	}),
 	action: z.strictObject({
 		recipe: z.enum(["instant", "channel", "held", "toggle"]).default(OPTION_DEFAULTS.action.recipe),
 		duration: positive.optional(),

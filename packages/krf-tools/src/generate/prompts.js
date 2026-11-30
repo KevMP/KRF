@@ -390,6 +390,16 @@ const FLOWS = {
 		}
 	},
 
+	async "movement-prediction"(asker, need, set) {
+		if (need("motion")) {
+			set("motion", await asker.select(
+				"motion (descriptor the producer returns)",
+				["Impulse", "Velocity", "Force", "Position"].map((value) => ({ value, label: value })),
+				OPTION_DEFAULTS["movement-prediction"].motion,
+			));
+		}
+	},
+
 	async presentation(asker, need, set) {
 		if (need("event")) {
 			const events = PRESENTATION_EVENTS.map((event) => ({ value: event, label: event }));

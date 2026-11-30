@@ -1,0 +1,25 @@
+--!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local KRF = require(ReplicatedStorage.Packages.<%- alias %>)
+
+local <%- name %>: KRF.MovementPredictions = {
+	[<%- luaString(id) %>] = {
+		predict = function(_context: KRF.ActionPredictionCheckContext): KRF.MotionSpec?
+			-- Compute a world-space descriptor from the admitted request parameters.
+			-- Match the server Action's motion. Return nil to skip prediction.
+<% if (options.motion === "Impulse") { -%>
+			-- return { kind = "Impulse", impulse = Vector3.new(0, 0, -40) }
+<% } else if (options.motion === "Velocity") { -%>
+			-- return { kind = "Velocity", velocity = Vector3.new(0, 0, -40), maxForce = 10000 }
+<% } else if (options.motion === "Force") { -%>
+			-- return { kind = "Force", force = Vector3.new(0, 0, -1000) }
+<% } else { -%>
+			-- return { kind = "Position", position = Vector3.new(0, 10, 0), maxForce = 10000 }
+<% } -%>
+			return nil
+		end,
+	},
+}
+
+return <%- name %>

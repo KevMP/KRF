@@ -54,6 +54,84 @@ function removeClientCatalog(root, name, option) {
 		.replace(`\t${option} = ${name},\n`, ""));
 }
 
+function installMovementPredictionRuntime(root) {
+	const target = path.join(root, `Packages/_Index/kevmp_krf@${KRF_RUNTIME.version}/krf/src/client/Movement`);
+	fs.mkdirSync(target, { recursive: true });
+	fs.copyFileSync(new URL("../../../src/client/Movement/MovementPredictionValidator.luau", import.meta.url), path.join(target, "MovementPredictionValidator.luau"));
+}
+
+test("createMovementPrediction previews, wires a typed Action-keyed map once and refuses duplicate IDs", async (t) => {
+	const root = newProject(t);
+	installMovementPredictionRuntime(root);
+	const before = readTree(root);
+	const argv = ["movement-prediction", "--action-id", "Combat.Dash", "--yes", "--json"];
+	const preview = await generate(root, [...argv, "--dry-run"]);
+	assert.equal(preview.code, 0, preview.stderr);
+	assert.deepEqual(readTree(root), before);
+	const result = await generate(root, argv);
+	assert.equal(result.code, 0, result.stderr);
+	const after = readTree(root);
+	assert.deepEqual(changedFiles(before, after), ["src/client/MovementPredictions/Combat/Dash.luau", "src/client/MovementPredictions/init.luau", CLIENT_STARTUP]);
+	assert.match(after["src/client/MovementPredictions/Combat/Dash.luau"], /local Dash: KRF\.MovementPredictions = \{\n\t\["Combat\.Dash"\] = \{/);
+	assert.match(after["src/client/MovementPredictions/Combat/Dash.luau"], /predict = function\(_context: KRF\.ActionPredictionCheckContext\): KRF\.MotionSpec\?/);
+	assert.match(after["src/client/MovementPredictions/Combat/Dash.luau"], /return nil/);
+	assert.match(after["src/client/MovementPredictions/init.luau"], /: KRF\.MovementPredictions = mergeDescendants\(script\)/);
+	assert.match(after[CLIENT_STARTUP], /movementPredictions = MovementPredictions,/);
+	assert.equal(result.json.warnings.length, 2);
+	assert.equal((await generate(root, argv)).code, 3);
+	const duplicate = await generate(root, [...argv, "--name", "OtherDash"]);
+	assert.equal(duplicate.json.error.code, "DuplicateId");
+	assert.deepEqual(readTree(root), after);
+	const second = await generate(root, ["movement-prediction", "--action-id", "Blink", "--yes"]);
+	assert.equal(second.code, 0, second.stderr);
+	assert.deepEqual(changedFiles(after, readTree(root)), ["src/client/MovementPredictions/Blink.luau"]);
+});
+
+test("createMovementPrediction emits every motion recipe without changing Action definitions or policies", async (t) => {
+	const root = newProject(t);
+	installMovementPredictionRuntime(root);
+	await generate(root, ["action", "--name", "Dash", "--requestable", "--yes"]);
+	for (const motion of ["Impulse", "Velocity", "Force", "Position"]) {
+		const result = await generate(root, ["movement-prediction", "--action-id", "Dash", "--motion", motion, "--dry-run", "--yes", "--json"]);
+		assert.equal(result.code, 0, result.stderr);
+		assert.deepEqual(result.json.warnings, []);
+		const created = await generate(root, ["movement-prediction", "--action-id", motion, "--motion", motion, "--yes"]);
+		assert.equal(created.code, 0, created.stderr);
+		assert.match(readTree(root)[`src/client/MovementPredictions/${motion}.luau`], new RegExp(`kind = "${motion}"`));
+	}
+});
+
+test("createMovementPrediction rejects invalid options and published runtimes without Movement before writing", async (t) => {
+	const root = newProject(t);
+	const manifest = path.join(root, "wally.toml");
+	const currentManifest = fs.readFileSync(manifest, "utf8");
+	fs.writeFileSync(manifest, currentManifest.replace(`@=${KRF_RUNTIME.version}`, "@=0.3.0"));
+	const before = readTree(root);
+	const unsupported = await generate(root, ["movement-prediction", "--action-id", "Dash", "--yes", "--json"]);
+	assert.equal(unsupported.json.error.code, "MovementPredictionRuntimeUnsupported");
+	assert.deepEqual(readTree(root), before);
+	fs.writeFileSync(manifest, currentManifest);
+	installMovementPredictionRuntime(root);
+	const installed = readTree(root);
+	for (const flags of [["--action-id", "../Dash"], ["--action-id", "Dash", "--motion", "Teleport"], ["--action-id", "Dash", "--id", "Blink"]]) {
+		const result = await generate(root, ["movement-prediction", ...flags, "--yes", "--json"]);
+		assert.equal(result.code, 2, result.stderr);
+		assert.deepEqual(readTree(root), installed);
+	}
+});
+
+test("createMovementPrediction preserves customized maps and reports map merging instructions", async (t) => {
+	const root = newProject(t);
+	installMovementPredictionRuntime(root);
+	await generate(root, ["movement-prediction", "--action-id", "Dash", "--yes"]);
+	const loader = path.join(root, "src/client/MovementPredictions/init.luau");
+	fs.writeFileSync(loader, "return {}\n");
+	const result = await generate(root, ["movement-prediction", "--action-id", "Blink", "--yes", "--json"]);
+	assert.equal(result.code, 5, result.stderr);
+	assert.equal(fs.readFileSync(loader, "utf8"), "return {}\n");
+	assert.match(result.json.manual[0].lines.join("\n"), /for actionId, definition in require[\s\S]*\[actionId\] = definition/);
+});
+
 function readTree(root) {
 	const files = {};
 	for (const entry of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {

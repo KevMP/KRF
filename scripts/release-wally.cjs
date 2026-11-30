@@ -88,6 +88,7 @@ function bump(target) {
 		{
 			manifest: read("wally.toml"),
 			lockfile: read("wally.lock"),
+			runtime: read("packages/krf-tools/src/runtime.json"),
 			installDocs: Object.fromEntries(INSTALL_DOCS.map((file) => [file, read(file)])),
 		},
 		{ name: manifest.name, from: manifest.version, to: next.version },
@@ -96,6 +97,7 @@ function bump(target) {
 
 	fs.writeFileSync(path.join(REPO_ROOT, "wally.toml"), bumped.manifest);
 	fs.writeFileSync(path.join(REPO_ROOT, "wally.lock"), bumped.lockfile);
+	fs.writeFileSync(path.join(REPO_ROOT, "packages/krf-tools/src/runtime.json"), bumped.runtime);
 	for (const [file, text] of Object.entries(bumped.installDocs)) fs.writeFileSync(path.join(REPO_ROOT, file), text);
 
 	return { name: manifest.name, from: manifest.version, to: next.version };
