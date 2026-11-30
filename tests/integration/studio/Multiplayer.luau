@@ -8,6 +8,9 @@ type TestArguments = string | { testName: string, clientCount: number, soakSmoke
 return function(clientCount: number, arguments: TestArguments, marker: string, resultBlock: string?)
 	assert(RunService:IsEdit(), "Native launcher requires the Edit DataModel")
 
+	-- RunScript can arrive before PlaceIdle, causing native sessions to end with nil.
+	task.wait(2)
+
 	local result: unknown = StudioTestService:ExecuteMultiplayerTestAsync(clientCount, arguments)
 	local encoded: string = HttpService:JSONEncode(result)
 	local passed = type(result) == "table" and (result :: { success: unknown }).success == true
