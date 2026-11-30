@@ -30,8 +30,7 @@ Apply it through the Actor's TagController:
 
 ```lua
 local tags = actor:GetController("TagController") :: KRF.TagController
-local added: boolean, reason: string? = tags:AddTag("Chilled")
-assert(added, reason)
+tags:AddTag("Chilled")
 ```
 
 With the default base speed, the Humanoid now walks at 8. When Chilled expires or is removed, the resolved speed returns to 16 unless another modifier changes it. MovementController assigns no special behavior to Tag names; [Property resolution](../properties/guide) determines the value. Gameplay rules such as preventing attacks while stunned belong to Actions and their Tag gates.
@@ -56,14 +55,17 @@ For a hit reaction, issue one world-space impulse from server gameplay code. The
 
 ```lua
 local movement = actor:GetController("MovementController") :: KRF.MovementController
-local model: Model = assert(actor.model)
-local root: BasePart = assert(if model:FindFirstChildOfClass("Humanoid") then model:FindFirstChild("HumanoidRootPart") else model.PrimaryPart, "Actor needs a motion root") :: BasePart
+local model: Model = actor.model :: Model
+local root: BasePart = (if model:FindFirstChildOfClass("Humanoid")
+	then model:FindFirstChild("HumanoidRootPart")
+	else model.PrimaryPart) :: BasePart
 local desiredVelocityChange: Vector3 = Vector3.new(25, 15, 0)
-local applied: boolean, reason: string? = movement:ApplyImpulse(root.AssemblyMass * desiredVelocityChange)
-assert(applied, reason)
+movement:ApplyImpulse(root.AssemblyMass * desiredVelocityChange)
 ```
 
 The mass multiplication is the game's choice. `ApplyImpulse` takes raw impulse, so the same value gives heavier assemblies a smaller velocity change. It creates nothing to release and leaves sustained motion active. A strong position hold may resist the resulting displacement.
+
+When gameplay needs to react to a failed operation, read its returned success flag or handle and reason. See [failure reasons](./api#failure-reasons); the Action example below handles failure at activation.
 
 ## Steer sustained motion
 
@@ -71,20 +73,21 @@ Create separate handles for steering and a continuing push. Change either withou
 
 ```lua
 local movement = actor:GetController("MovementController") :: KRF.MovementController
-local steering, steeringReason = movement:TargetVelocity({
+local steering = movement:TargetVelocity({
 	velocity = Vector3.new(12, 4, 0),
 	maxForce = 20000,
 })
-assert(steering, steeringReason)
-local push, pushReason = movement:ApplyForce({ force = Vector3.new(0, 500, 0) })
+if not steering then
+	return
+end
+local push = movement:ApplyForce({ force = Vector3.new(0, 500, 0) })
 if not push then
 	steering:Release()
-	error(pushReason)
+	return
 end
 
-local updated: boolean, updateReason: string? = steering:Update({ velocity = Vector3.new(0, 8, 12) })
-assert(updated, updateReason)
-assert(push:Update({ force = Vector3.new(200, 500, 0) }))
+steering:Update({ velocity = Vector3.new(0, 8, 12) })
+push:Update({ force = Vector3.new(200, 500, 0) })
 
 -- Release at the gameplay boundary chosen by your ability or AI.
 steering:Release()
@@ -100,30 +103,26 @@ An up-tilt can launch a victim and then hold both Actors at independent absolute
 ```lua
 local attackerMovement = attacker:GetController("MovementController") :: KRF.MovementController
 local victimMovement = victim:GetController("MovementController") :: KRF.MovementController
-assert(victim.model)
-local victimRoot: BasePart = assert(if victim.model:FindFirstChildOfClass("Humanoid") then victim.model:FindFirstChild("HumanoidRootPart") else victim.model.PrimaryPart, "Victim needs a motion root") :: BasePart
-assert(victimMovement:ApplyImpulse(Vector3.new(0, 25, 0) * victimRoot.AssemblyMass))
+local victimModel: Model = victim.model :: Model
+local victimRoot: BasePart = (if victimModel:FindFirstChildOfClass("Humanoid")
+	then victimModel:FindFirstChild("HumanoidRootPart")
+	else victimModel.PrimaryPart) :: BasePart
+victimMovement:ApplyImpulse(Vector3.new(0, 25, 0) * victimRoot.AssemblyMass)
 
-local victimHold, victimReason = victimMovement:HoldPosition({ position = victimPoint, maxForce = 30000 })
-assert(victimHold, victimReason)
-local attackerHold, attackerReason = attackerMovement:HoldPosition({ position = attackerPoint, maxForce = 30000 })
+local victimHold = victimMovement:HoldPosition({ position = victimPoint, maxForce = 30000 })
+if not victimHold then
+	return
+end
+local attackerHold = attackerMovement:HoldPosition({ position = attackerPoint, maxForce = 30000 })
 if not attackerHold then
 	victimHold:Release()
-	error(attackerReason)
+	return
 end
-
-local push, pushReason = victimMovement:ApplyForce({ force = Vector3.new(400, 0, 0) })
-if not push then
-	victimHold:Release()
-	attackerHold:Release()
-	error(pushReason)
-end
-assert(victimMovement:ApplyImpulse(Vector3.new(10, 0, 0) * victimRoot.AssemblyMass))
-assert(victimHold:Update({ position = victimPoint + Vector3.new(3, 0, 0) }))
-assert(attackerHold:Update({ position = attackerPoint + Vector3.new(0, 2, 0) }))
+victimMovement:ApplyImpulse(Vector3.new(10, 0, 0) * victimRoot.AssemblyMass)
+victimHold:Update({ position = victimPoint + Vector3.new(3, 0, 0) })
+attackerHold:Update({ position = attackerPoint + Vector3.new(0, 2, 0) })
 
 -- Your combo's ordinary end/interrupt cleanup releases each owned handle.
-push:Release()
 victimHold:Release()
 attackerHold:Release()
 ```

@@ -33,7 +33,7 @@ Retrieve `actor:GetController("MovementController") :: KRF.MovementController` o
 | Apply continuing force | `ApplyForce({ force = worldForce })` | Independent `ForceMotionHandle` |
 | Drive/hold the root at a point | `HoldPosition({ position = worldPoint, maxForce = limit })` | Independent `PositionMotionHandle` |
 
-Creation returns `handle, nil` or `nil, reason`. Impulse and handle `Update(patch)` return `true, nil` or `false, reason`. Use `assert(handle, reason)` or handle the failure before using a result. Updates merge only that handle's supplied fields; invalid updates preserve its existing configuration. `Release()` is idempotent and doesn't reset momentum. A released handle cannot reactivate.
+Creation returns `handle, nil` or `nil, reason`. Impulse and handle `Update(patch)` return `true, nil` or `false, reason`. Check for a missing handle before using it, and handle failure at the relevant gameplay boundary. Keep examples focused on the movement behavior; don't wrap routine calls in assertions. Updates merge only that handle's supplied fields; invalid updates preserve its existing configuration. `Release()` is idempotent and doesn't reset momentum. A released handle cannot reactivate.
 
 All vectors are finite world-space `Vector3` values. Impulse has raw mass-times-velocity units: use `root.AssemblyMass * desiredVelocityChange` when you want a mass-independent launch. Velocity is studs/second; force uses Roblox force units. Velocity/position require a positive finite total-magnitude `maxForce`. Position optionally accepts positive finite `maxVelocity` (default 100 studs/second) and `responsiveness` in 5-200 (default 10). No automatic gravity compensation or lifetime is inferred.
 
