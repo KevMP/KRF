@@ -1,6 +1,6 @@
 {
   "name": "create-krf",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Create a KRF Roblox game project: npm create krf@latest",
   "type": "module",
   "license": "MIT",
@@ -36,7 +36,7 @@
   "dependencies": {
     "@clack/prompts": "1.8.1",
     "commander": "15.0.0",
-    "@kevmp/krf-tools": "0.2.0",
+    "@kevmp/krf-tools": "0.2.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
