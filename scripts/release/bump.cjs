@@ -80,9 +80,9 @@ function bumpInstallSnippets(text, name, from, to) {
 /**
  * Applies a version bump to the release files. Every file must contain the current version, so a
  * moved or reworded reference fails the bump instead of silently going stale.
- * @param {{ manifest: string, lockfile: string, runtime: string, installDocs: Record<string, string> }} files
+ * @param {{ manifest: string, lockfile: string, installDocs: Record<string, string> }} files
  * @param {{ name: string, from: string, to: string }} bump
- * @returns {{ ok: true, manifest: string, lockfile: string, runtime: string, installDocs: Record<string, string> }
+ * @returns {{ ok: true, manifest: string, lockfile: string, installDocs: Record<string, string> }
  *   | { ok: false, reason: string }}
  */
 function applyVersionBump(files, { name, from, to }) {
@@ -92,18 +92,6 @@ function applyVersionBump(files, { name, from, to }) {
 	const lockfile = bumpLockfile(files.lockfile, name, from, to);
 	if (lockfile.replaced !== 1) return { ok: false, reason: `wally.lock has no ${name}@${from} entry` };
 
-	let runtime;
-	try {
-		runtime = JSON.parse(files.runtime);
-	} catch {
-		return { ok: false, reason: "krf-tools runtime.json is not valid JSON" };
-	}
-	if (runtime?.package !== name || runtime.version !== from || !Array.isArray(runtime.previousVersions)) {
-		return { ok: false, reason: `krf-tools runtime.json must declare ${name}@${from} and previousVersions` };
-	}
-	runtime.previousVersions = [...new Set([...runtime.previousVersions, from])].filter((version) => version !== to);
-	runtime.version = to;
-
 	const installDocs = {};
 	for (const [file, text] of Object.entries(files.installDocs)) {
 		const snippet = bumpInstallSnippets(text, name, from, to);
@@ -111,7 +99,7 @@ function applyVersionBump(files, { name, from, to }) {
 		installDocs[file] = snippet.text;
 	}
 
-	return { ok: true, manifest: manifest.text, lockfile: lockfile.text, runtime: `${JSON.stringify(runtime, null, "\t")}\n`, installDocs };
+	return { ok: true, manifest: manifest.text, lockfile: lockfile.text, installDocs };
 }
 
 /**

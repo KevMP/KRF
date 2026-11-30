@@ -16,12 +16,10 @@ test("pins exact creator and runtime versions", () => {
 	assert.equal(KRF_RUNTIME.package, "kevmp/krf");
 });
 
-test("keeps the bundled runtime pin and supported versions aligned with the Wally release", () => {
-	const manifest = fs.readFileSync(new URL("../../../wally.toml", import.meta.url), "utf8");
-	const packageSection = manifest.split(/\r?\n\[/)[0];
-	assert.match(packageSection, new RegExp(`^version = "${KRF_RUNTIME.version.replaceAll(".", "\\.")}"$`, "m"));
+test("includes the bundled runtime pin in a unique list of supported release versions", () => {
 	assert.ok(SUPPORTED_KRF_VERSIONS.includes(KRF_RUNTIME.version));
 	assert.equal(new Set(SUPPORTED_KRF_VERSIONS).size, SUPPORTED_KRF_VERSIONS.length);
+	for (const version of SUPPORTED_KRF_VERSIONS) assert.match(version, SEMVER);
 });
 
 test("depends on the krf-tools version in this repository", () => {

@@ -19,11 +19,14 @@ Use `--motion Impulse|Velocity|Force|Position` to select a descriptor example. T
 `nil` until implemented, and its Action-ID-keyed map is wired through `Client.Init.movementPredictions`.
 
 The bundled `src/runtime.json` owns the new-project runtime pin and previously supported versions.
-Release preparation updates it with `wally.toml` and preserves the previous pin in the support list.
-Package tests reject a pin that drifts from the repository's Wally version. Unknown future releases
-remain unsupported by already-published tools. After releasing KRF, publish new npm package versions
-through the separate npm release workflow and update existing projects' pinned tools when upgrading
-their runtime. Existing projects also need to add
+Keep that pin on a published, verified Wally release while preparing the next runtime release:
+CI installs generated projects from Wally before the candidate can be published. Wally release
+preparation leaves the tooling metadata unchanged, so its pin may lag behind `wally.toml`.
+After the new Wally release is verified, update `version` in `src/runtime.json` separately and
+add the previous pin to `previousVersions` if it remains supported. Bump the npm package versions
+and publish through the npm release workflow, whose preflight requires a verified GitHub Release
+for the tooling's runtime pin. Unknown future releases remain unsupported by already-published
+tools. Update existing projects' pinned tools when upgrading their runtime. Existing projects also need to add
 `"createMovementPrediction": "krf-tools create movement-prediction"` to their npm scripts.
 
 | Export | Purpose |

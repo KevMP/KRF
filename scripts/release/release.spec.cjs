@@ -111,15 +111,12 @@ version = "0.1.0"
 dependencies = [["Jest", "jsdotlua/jest@0.1.0"]]
 `;
 
-const RUNTIME = JSON.stringify({ package: "kevmp/krf", version: "0.1.0", previousVersions: ["0.0.9"] });
-
 test("bumps the package version in the manifest, lockfile and install snippets only", () => {
 	const manifest = `${MANIFEST}Other = "someone/else@0.1.0"\n`;
 	const bumped = applyVersionBump(
 		{
 			manifest,
 			lockfile: LOCKFILE,
-			runtime: RUNTIME,
 			installDocs: { "README.md": 'KRF = "kevmp/krf@0.1.0"\nOther = "kevmp/krf-extras@0.1.0"\n' },
 		},
 		{ name: "kevmp/krf", from: "0.1.0", to: "0.2.0" },
@@ -132,7 +129,6 @@ test("bumps the package version in the manifest, lockfile and install snippets o
 	assert.match(bumped.manifest, /someone\/else@0\.1\.0/);
 	assert.equal(bumped.lockfile, LOCKFILE.replace('krf"\nversion = "0.1.0"', 'krf"\nversion = "0.2.0"'));
 	assert.equal(bumped.installDocs["README.md"], 'KRF = "kevmp/krf@0.2.0"\nOther = "kevmp/krf-extras@0.1.0"\n');
-	assert.deepEqual(JSON.parse(bumped.runtime), { package: "kevmp/krf", version: "0.2.0", previousVersions: ["0.0.9", "0.1.0"] });
 });
 
 test("names the release branch and pull request after the new version", () => {
@@ -145,13 +141,11 @@ test("names the release branch and pull request after the new version", () => {
 
 test("refuses a bump when a file no longer names the current version", () => {
 	const bump = { name: "kevmp/krf", from: "0.1.0", to: "0.2.0" };
-	const files = { manifest: MANIFEST, lockfile: LOCKFILE, runtime: RUNTIME, installDocs: { "README.md": 'KRF = "kevmp/krf@0.1.0"' } };
+	const files = { manifest: MANIFEST, lockfile: LOCKFILE, installDocs: { "README.md": 'KRF = "kevmp/krf@0.1.0"' } };
 
 	assert.match(applyVersionBump({ ...files, manifest: MANIFEST.replace("0.1.0", "0.0.9") }, bump).reason, /wally\.toml/);
 	assert.match(applyVersionBump({ ...files, lockfile: LOCKFILE.replace(/krf"\nversion = "0.1.0"/, 'krf"\nversion = "0.0.9"') }, bump).reason, /wally\.lock/);
 	assert.match(applyVersionBump({ ...files, installDocs: { "docs.md": "no snippet" } }, bump).reason, /docs\.md/);
-	assert.match(applyVersionBump({ ...files, runtime: RUNTIME.replace("0.1.0", "0.0.8") }, bump).reason, /runtime\.json/);
-	assert.match(applyVersionBump({ ...files, runtime: "{" }, bump).reason, /valid JSON/);
 });
 
 test("accepts a package listing of root files and Luau source only", () => {
