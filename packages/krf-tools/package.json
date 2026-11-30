@@ -1,6 +1,6 @@
 {
   "name": "@kevmp/krf-tools",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Project tools for KRF games: the create-krf template engine and the definition generators behind a project's npm run create* scripts.",
   "type": "module",
   "license": "MIT",
