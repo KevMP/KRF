@@ -9,6 +9,8 @@ local TagTypes = require(script.server.Tags.types)
 local ResourceTypes = require(script.server.Resource.types)
 local PropertyTypes = require(script.server.Property.types)
 local MovementTypes = require(script.server.Movement.types)
+local ClientMovementTypes = require(script.client.Movement.types)
+local SharedMovementTypes = require(script.shared.Movement.types)
 local ActionTypes = require(script.server.Action.types)
 local ReplicationTypes = require(script.server.Replication.types)
 local NetworkingTypes = require(script.server.Networking.types)
@@ -56,6 +58,11 @@ export type ResourceController = ResourceTypes.ResourceController
 export type PropertyDefinition = PropertyTypes.PropertyDefinition
 export type PropertyChange = PropertyTypes.PropertyChange
 export type PropertyController = PropertyTypes.PropertyController
+export type MovementPredictions = ClientMovementTypes.MovementPredictions
+export type MovementPredictionDefinition = ClientMovementTypes.MovementPredictionDefinition
+export type ClientMovementRuntime = ClientMovementTypes.ClientMovementRuntime
+export type MotionSpec = SharedMovementTypes.MotionSpec
+export type MotionPredictionOptions = MovementTypes.MotionPredictionOptions
 export type MovementController = MovementTypes.MovementController
 export type VelocityMotionOptions = MovementTypes.VelocityMotionOptions
 export type ForceMotionOptions = MovementTypes.ForceMotionOptions
@@ -239,6 +246,7 @@ type KRF = {
 	read Animations: typeof(require(script.client.Presentation.Animations)),
 	read Assets: typeof(require(script.client.Presentation.Assets)),
 	read ActorViewRegistry: typeof(require(script.client.Actor.ActorViewRegistry)),
+	read ClientMovementRuntime: typeof(require(script.client.Movement.ClientMovementRuntime)),
 	read ClientActionRuntime: typeof(require(script.client.Action.ClientActionRuntime)),
 	read ClientControls: typeof(require(script.client.Controls.ClientControls)),
 	read InputRuntime: typeof(require(script.client.Input.InputRuntime)),
@@ -272,6 +280,7 @@ local MEMBERS: { [string]: ModuleScript } = {
 	Animations = script.client.Presentation.Animations,
 	Assets = script.client.Presentation.Assets,
 	ActorViewRegistry = script.client.Actor.ActorViewRegistry,
+	ClientMovementRuntime = script.client.Movement.ClientMovementRuntime,
 	ClientActionRuntime = script.client.Action.ClientActionRuntime,
 	ClientControls = script.client.Controls.ClientControls,
 	InputRuntime = script.client.Input.InputRuntime,

@@ -2,16 +2,16 @@
 local ActorTypes = require(script.Parent.Parent.Actor.types)
 local PropertyTypes = require(script.Parent.Parent.Property.types)
 local MovementTypes = require(script.Parent.types)
-local MotionRuntime = require(script.Parent.utils.MotionRuntime)
+local MotionRuntime = require(script.Parent.utils.MovementExecution)
 
 export type MovementController = MovementTypes.MovementController
 
 local MovementController = {}
 
 function MovementController.new(actor: ActorTypes.Actor): MovementController
-	local controller: MovementController = {} :: MovementController
+	local controller: MovementTypes.InternalMovementController = {} :: MovementTypes.InternalMovementController
 	local model: Model? = actor.model
-	local motion: MotionRuntime.Runtime = MotionRuntime.new(model)
+	local motion: MotionRuntime.Runtime = MotionRuntime.new(actor)
 	local humanoid: Humanoid? = if model ~= nil then model:FindFirstChildOfClass("Humanoid") else nil
 	local properties = actor:GetController("PropertyController") :: PropertyTypes.InternalPropertyController?
 	local disconnect: (() -> ())? = nil
@@ -22,30 +22,44 @@ function MovementController.new(actor: ActorTypes.Actor): MovementController
 	local touchedWalkSpeed: boolean = false
 	local touchedJumpPower: boolean = false
 
-	function controller:ApplyImpulse(impulse: Vector3): (boolean, string?)
-		return motion:ApplyImpulse(impulse)
+	function controller:ApplyImpulse(
+		impulse: Vector3,
+		metadata: MovementTypes.MotionPredictionOptions?
+	): (boolean, string?)
+		return motion:ApplyImpulse(impulse, metadata)
 	end
 
 	function controller:TargetVelocity(
-		options: MovementTypes.VelocityMotionOptions
+		options: MovementTypes.VelocityMotionOptions,
+		metadata: MovementTypes.MotionPredictionOptions?
 	): (MovementTypes.VelocityMotionHandle?, string?)
-		return motion:Create("Velocity", options)
+		return motion:Create("Velocity", options, metadata)
 	end
 
 	function controller:ApplyForce(
-		options: MovementTypes.ForceMotionOptions
+		options: MovementTypes.ForceMotionOptions,
+		metadata: MovementTypes.MotionPredictionOptions?
 	): (MovementTypes.ForceMotionHandle?, string?)
-		return motion:Create("Force", options)
+		return motion:Create("Force", options, metadata)
 	end
 
 	function controller:HoldPosition(
-		options: MovementTypes.PositionMotionOptions
+		options: MovementTypes.PositionMotionOptions,
+		metadata: MovementTypes.MotionPredictionOptions?
 	): (MovementTypes.PositionMotionHandle?, string?)
-		return motion:Create("Position", options)
+		return motion:Create("Position", options, metadata)
 	end
 
 	function controller:GetActiveMotions(): { MovementTypes.MotionSnapshot }
 		return motion:GetActiveMotions()
+	end
+
+	function controller:_getMotionProjection()
+		return motion.intent:Snapshot()
+	end
+
+	function controller:_observeMotionIntent(callback: () -> ()): () -> ()
+		return motion.intent:Observe(callback)
 	end
 
 	local function apply(names: { string }): ()

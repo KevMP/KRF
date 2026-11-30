@@ -86,8 +86,10 @@ do
 
 		expect(failure).toBeNil()
 		expect(started).toBe(true)
-		expect(Domains.GetAll()).toEqual({})
-		expect(protocol().manifest.domains).toEqual({})
+		expect(Domains.Get("KRF.Resources")).toBeNil()
+		expect(#Domains.GetAll()).toBe(1)
+		expect(protocol().runtime.domainsById["KRF.Resources"]).toBeNil()
+		expect(#protocol().manifest.domains).toBe(1)
 		local decoded: SharedTypes.ProtocolMessage?, reason: string? = ProtocolCodec.Decode(protocol().bootstrapBuffer)
 		expect(reason).toBeNil()
 		expect(decoded).toEqual({ kind = "Bootstrap", manifest = protocol().manifest })
@@ -104,7 +106,7 @@ it("registers the state-only All-audience domain beside Tags and game domains wi
 
 	expect(failure).toBeNil()
 	expect(started).toBe(true)
-	expect(#Domains.GetAll()).toBe(3)
+	expect(#Domains.GetAll()).toBe(4)
 	local domain: ReplicationTypes.LoadedReplicationDomainDefinition? = Domains.Get("KRF.Resources")
 	assert(domain ~= nil, "Expected exact generated Resources id")
 	expect(domain.audience).toBe("All")

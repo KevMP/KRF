@@ -76,8 +76,16 @@ local endpointConnection: RBXScriptConnection = reliable.OnClientEvent:Connect(f
 			assert(message ~= nil, decodeReason)
 
 			if message.kind == "Bootstrap" then
-				assert(#message.manifest.domains == 1, "Expected generated Resources domain alone")
-				local definition: SharedTypes.ManifestDomain = message.manifest.domains[1]
+				assert(#message.manifest.domains == 2, "Expected Resources and owner Movement domains")
+				local selected: SharedTypes.ManifestDomain? = nil
+
+				for _, candidate: SharedTypes.ManifestDomain in message.manifest.domains do
+					if candidate.id == "KRF.Resources" then
+						selected = candidate
+					end
+				end
+
+				local definition: SharedTypes.ManifestDomain = assert(selected, "Missing KRF.Resources domain")
 
 				assert(
 					definition.id == "KRF.Resources" and definition.state.kind == "Map",

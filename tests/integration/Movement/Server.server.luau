@@ -34,6 +34,25 @@ floor.Parent = workspace
 
 local success: boolean, failure: any = pcall(function()
 	local started: boolean, startupFailure: KRF.ServerStartupFailure? = KRF.Server.Init({
+		actionRequestSchemas = require(ReplicatedStorage.MovementSchemas),
+		actions = {
+			function(): KRF.ActionDefinition
+				return {
+					id = "Dash",
+					visibility = "ClientVisible",
+					autoGrant = true,
+					onStart = function(ctx: KRF.ActionExecutionContext): ()
+						local movement = ctx.actor:GetController("MovementController") :: KRF.MovementController
+
+						assert(movement:ApplyImpulse(Vector3.xAxis * ctx.parameters.impulse, {
+							prediction = { actor = ctx.actor, actionId = ctx.actionId, sequenceId = ctx.sequenceId },
+						}))
+
+						ctx:End()
+					end,
+				}
+			end,
+		},
 		tags = {
 			{
 				id = "Chilled",

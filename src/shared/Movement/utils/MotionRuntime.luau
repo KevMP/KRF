@@ -15,6 +15,9 @@ type RuntimeState = {
 	nextId: number,
 	records: { [number]: Record },
 	connection: RBXScriptConnection?,
+	canExecute: ((BasePart) -> boolean)?,
+	allowRecovery: boolean,
+	selectRoot: ((Model) -> BasePart?)?,
 }
 
 local MotionRuntime = {}
@@ -22,7 +25,12 @@ MotionRuntime.__index = MotionRuntime
 
 export type Runtime = typeof(setmetatable({} :: RuntimeState, MotionRuntime))
 
-function MotionRuntime.new(model: Model?): Runtime
+function MotionRuntime.new(
+	model: Model?,
+	canExecute: ((BasePart) -> boolean)?,
+	allowRecovery: boolean?,
+	selectRoot: ((Model) -> BasePart?)?
+): Runtime
 	return setmetatable({
 		model = model,
 		root = nil,
@@ -32,6 +40,9 @@ function MotionRuntime.new(model: Model?): Runtime
 		nextId = 0,
 		records = {},
 		connection = nil,
+		canExecute = canExecute,
+		allowRecovery = allowRecovery == true,
+		selectRoot = selectRoot,
 	}, MotionRuntime)
 end
 
@@ -64,13 +75,31 @@ function MotionRuntime.Resolve(self: Runtime, candidateRoot: BasePart?): (BasePa
 	end
 
 	if self.lost then
-		return nil, "MotionAssemblyLost", nil
+		local bound: BasePart? = self.root
+
+		if
+			self.allowRecovery
+			and bound
+			and self.model
+			and self.model:IsDescendantOf(workspace)
+			and bound:IsDescendantOf(self.model)
+			and bound.AssemblyRootPart == self.assembly
+			and not bound.Anchored
+			and self.assembly
+			and not self.assembly.Anchored
+		then
+			self.lost = false
+		else
+			return nil, "MotionAssemblyLost", nil
+		end
 	end
 
 	local model: Model? = self.model
 	local root: BasePart? = self.root or candidateRoot
 
-	if root == nil and model ~= nil then
+	if root == nil and model ~= nil and self.selectRoot then
+		root = self.selectRoot(model)
+	elseif root == nil and model ~= nil then
 		if model:FindFirstChildOfClass("Humanoid") ~= nil then
 			local candidate: Instance? = nil
 
@@ -92,6 +121,12 @@ function MotionRuntime.Resolve(self: Runtime, candidateRoot: BasePart?): (BasePa
 
 	if root == nil then
 		return nil, "MotionRootMissing", nil
+	end
+
+	if self.canExecute and not self.canExecute(root) then
+		self:Clear()
+
+		return nil, "MotionOwnershipUnavailable", nil
 	end
 
 	local assembly: BasePart? = root.AssemblyRootPart
@@ -137,41 +172,47 @@ function MotionRuntime.Step(self: Runtime): ()
 	end
 end
 
-function MotionRuntime.ApplyImpulse(self: Runtime, impulse: Vector3): (boolean, string?)
+function MotionRuntime.AttemptImpulse(self: Runtime, impulse: Vector3): (boolean, string?, boolean)
 	if self.destroyed then
-		return false, "MovementControllerDestroyed"
+		return false, "MovementControllerDestroyed", false
 	end
 
 	if not MotionConfig.IsVector(impulse) then
-		return false, "MotionVectorInvalid"
+		return false, "MotionVectorInvalid", false
 	end
 
 	local root: BasePart?, reason: string?, assembly: BasePart? = self:Resolve()
 
 	if root == nil then
-		return false, reason
+		return false, reason, false
 	end
 
 	local success: boolean, applied: any, impulseReason: string? = pcall(MotionActuator.ApplyImpulse, root, impulse)
 
 	if not success then
-		return false, "MotionActuationFailed"
+		return false, "MotionActuationFailed", true
 	end
 
 	if not applied then
-		return false, impulseReason
+		return false, impulseReason, false
 	end
 
 	local stillUsable: BasePart?, finalReason: string?, currentAssembly: BasePart? = self:Resolve(root)
 
 	if stillUsable ~= root or currentAssembly ~= assembly then
-		return false, finalReason or "MotionActuationFailed"
+		return false, finalReason or "MotionActuationFailed", true
 	end
 
 	self.root = root
 	self.assembly = assembly
 
-	return true, nil
+	return true, nil, true
+end
+
+function MotionRuntime.ApplyImpulse(self: Runtime, impulse: Vector3): (boolean, string?)
+	local applied: boolean, reason: string? = self:AttemptImpulse(impulse)
+
+	return applied, reason
 end
 
 function MotionRuntime.Update(self: Runtime, id: number, options: any): (boolean, string?)

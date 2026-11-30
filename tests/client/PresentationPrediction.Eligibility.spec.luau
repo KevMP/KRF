@@ -8,7 +8,7 @@ local afterEach: any = JestGlobals.afterEach
 local ActorTypes = require(KRF.client.Actor.types)
 local Types = require(KRF.client.Presentation.types)
 local ActorView: ActorTypes.ActorViewModule = require(KRF.client.Actor.ActorView)
-local Eligibility = require(KRF.client.Presentation.utils.PresentationPredictionEligibility)
+local Eligibility = require(KRF.client.Action.utils.ActionPredictionEligibility)
 local StateUtils = require(script.Parent.Utils.PresentationStateTestUtils)
 local PredictionUtils = require(script.Parent.Utils.PresentationPredictionTestUtils)
 

@@ -21,18 +21,18 @@ The values come from `PropertyController:GetResolvedProperty`. Game definitions 
 
 ActorRuntime calls Destroy during normal teardown and registration rollback. Explicit destruction is also safe after PropertyController or the Model has been destroyed. It doesn't remove the Controller's attachment entry; normal Actor teardown can call it again.
 
-Use [PropertyController](../properties/api) and [TagController](../tags/api) to change locomotion settings. Motion operations below act alongside those settings. There are no movement events, client prediction or JumpHeight APIs.
+Use [PropertyController](../properties/api) and [TagController](../tags/api) to change locomotion settings. Motion operations below act alongside those settings. JumpHeight is not supported. Player physics and optional Action-linked prediction are described below.
 
 ## Physical operations
 
-All vectors are finite world-space `Vector3` values. Calls run on the server. Failure returns `false, reason` for impulse/update and `nil, reason` for creation; success returns `true, nil` or a handle and `nil`.
+All vectors are finite world-space `Vector3` values. Author calls run on the server; current player Characters execute the committed intent on their owning client, and NPCs execute directly on the server. Failure returns `false, reason` for impulse/update and `nil, reason` for creation; success returns `true, nil` or a handle and `nil`.
 
 | Signature | Contract |
 | --- | --- |
-| `movement:ApplyImpulse(impulse: Vector3) -> (boolean, string?)` | Applies one raw physical impulse at the assembly center of mass. No handle or persistent contribution |
-| `movement:TargetVelocity(options: KRF.VelocityMotionOptions) -> (KRF.VelocityMotionHandle?, string?)` | Creates an independent bounded `LinearVelocity` |
-| `movement:ApplyForce(options: KRF.ForceMotionOptions) -> (KRF.ForceMotionHandle?, string?)` | Creates an independent `VectorForce` at the assembly center of mass |
-| `movement:HoldPosition(options: KRF.PositionMotionOptions) -> (KRF.PositionMotionHandle?, string?)` | Creates an independent, non-rigid `AlignPosition` targeting the motion root's origin |
+| `movement:ApplyImpulse(impulse: Vector3, metadata: KRF.MotionPredictionOptions?) -> (boolean, string?)` | Applies one raw physical impulse at the assembly center of mass. No handle or persistent contribution |
+| `movement:TargetVelocity(options: KRF.VelocityMotionOptions, metadata: KRF.MotionPredictionOptions?) -> (KRF.VelocityMotionHandle?, string?)` | Creates an independent bounded `LinearVelocity` |
+| `movement:ApplyForce(options: KRF.ForceMotionOptions, metadata: KRF.MotionPredictionOptions?) -> (KRF.ForceMotionHandle?, string?)` | Creates an independent `VectorForce` at the assembly center of mass |
+| `movement:HoldPosition(options: KRF.PositionMotionOptions, metadata: KRF.MotionPredictionOptions?) -> (KRF.PositionMotionHandle?, string?)` | Creates an independent, non-rigid `AlignPosition` targeting the motion root's origin |
 | `movement:GetActiveMotions() -> { KRF.MotionSnapshot }` | Returns a frozen array of frozen value records in creation order, without actuator Instances |
 
 Impulse uses Roblox mass units multiplied by studs/second. It is not normalized by mass: `impulse = root.AssemblyMass * desiredVelocityChange`. Velocity uses studs/second; force and force caps use Roblox force units (mass units multiplied by studs/second squared). KRF doesn't compensate for gravity automatically.
@@ -60,7 +60,7 @@ The patch types are `VelocityMotionUpdate`, `ForceMotionUpdate` and `PositionMot
 
 At the first valid physical operation, KRF selects the Model's direct `HumanoidRootPart` when a direct Humanoid exists; otherwise it requires `Model.PrimaryPart`. The root must be a `BasePart` inside the bound Model, in Workspace, with a movable assembly of positive finite mass. A Humanoid Model with no valid HumanoidRootPart doesn't fall back to PrimaryPart. Unrelated disconnected assemblies are untouched.
 
-The first successful impulse or fully installed sustained operation binds that root and its `AssemblyRootPart` for this Controller lifetime. Validation failures, rejected impulses and failed actuator installation leave initial selection open, so game code can repair or replace the designated root and retry. Later PrimaryPart changes don't retarget a successful binding. Once bound, removal, destruction, anchoring (including a welded anchored part), or a changed assembly root permanently retires physical operations. Active contributions are removed when next inspected, operated on, or before the next physics simulation. The Actor and Humanoid Property binding remain valid. Register a new Actor for a replacement rig/assembly.
+The first successful impulse or fully installed sustained operation binds that root and its `AssemblyRootPart` for this Controller lifetime. Validation failures, rejected impulses and failed actuator installation leave initial selection open, so game code can repair or replace the designated root and retry. Later PrimaryPart changes don't retarget a successful binding. For NPC execution, removal, destruction, anchoring (including a welded anchored part), or a changed assembly root permanently retires physical operations. Owner-client execution retires unsafe local handles and can rebuild current authoritative sustained intent when the same root and assembly become usable again. It never retargets a replacement assembly. Direct local handles stay released after a loss; recovery does not revive them. Active local contributions are removed when next inspected, operated on, or before the next physics simulation. The Actor and Humanoid Property binding remain valid. Register a new Actor for a replacement rig/assembly.
 
 Each contribution owns one attachment and constraint. Position targets refer to the root origin even when it differs from the assembly center of mass; force is applied at the center to avoid incidental torque. Velocity attachments track the assembly center before simulation. Only Controllers with active contributions subscribe to simulation steps; the subscription ends on last release. Teardown and registration rollback remove all contributions.
 
@@ -68,7 +68,7 @@ Each contribution owns one attachment and constraint. Position targets refer to 
 
 Multiple handles, including multiple of one kind, coexist as independent physical influences. KRF never adds target velocities, selects a winning slot, cancels another motion, or assigns Action priorities. Opposed goals can resist one another; force caps and the Roblox solver determine the outcome. Position holds respect collision and can yield to sufficient forces. An impulse is still issued under a hold even when that hold quickly counters its visible displacement.
 
-`MotionSnapshot` contains `id`, `kind` (`"Velocity"`, `"Force"`, `"Position"`) and the applicable option fields, including resolved position defaults. IDs are monotonically increasing within one Controller. Snapshots are historical copies; updating/releasing a handle doesn't change an earlier snapshot. This server-only inspection surface has no replication domain or mutable native references.
+`MotionSnapshot` contains `id`, `kind` (`"Velocity"`, `"Force"`, `"Position"`) and the applicable option fields, including resolved position defaults. IDs are monotonically increasing within one Controller. Snapshots are historical copies; updating/releasing a handle doesn't change an earlier snapshot. This server inspection surface exposes authoritative sustained intent for player Characters and live contributions for NPCs, without mutable native references. The owner-only KRF.Movement domain separately carries recoverable player intent.
 
 ### Failure reasons
 
@@ -85,16 +85,54 @@ Multiple handles, including multiple of one kind, coexist as independent physica
 | `MotionLimitInvalid:<field>` | Invalid `maxForce`, `maxVelocity` or `responsiveness` |
 | `MotionReleased` | Update targets a released/retired handle, or native update couldn't retain a usable contribution |
 | `MotionActuationFailed` | Native impulse or constraint creation failed; partial owned resources are removed |
-| `MotionImpulseRequiresServerOwnership` | The assembly is currently client-owned; MV2 cannot deliver a server-issued impulse to its owner reliably |
+| `MotionImpulseRequiresServerOwnership` | A non-player assembly is client-owned; server impulse execution requires server ownership |
+| `MotionOwnershipUnavailable` | Local Character simulation/readiness is unavailable |
+| `MovementLocalCharacterRequired` | The client API was given an unavailable, retired or non-local Character view |
+| `MotionCapacityExceeded` | The player Actor already has 16 authoritative sustained contributions |
+| `MotionRateExceeded` | The Actor's create/update/impulse budget is exhausted; Release remains available |
+| `MotionPredictionOriginInvalid` | Metadata does not identify a valid current self-directed activation |
+| `MotionPredictionAlreadyMarked` | This activation was already marked or is behind the bounded marker fence |
+| `MotionIdentityExhausted` | Identity/version headroom is exhausted; retire this Actor lifetime |
+
 
 Destroyed-owner checks take precedence for new operations. Handle updates check liveness before validating the patch.
 
 ### Execution boundary
 
-This API initially issues native physics operations from the server, including sustained operations for player Characters. It doesn't change network ownership or introduce a motion remote. Roblox still simulates client-owned Characters on their owners and replicates server-created constraints. The native two-client fixture verifies velocity, force and position behavior on owner clients.
+The server `MovementController` is the authoring API for both players and NPCs. KRF resolves ownership from the registered Model's association with a player's **current Character**. Action control delegation, Actor IDs and selecting an ActorView do not establish physical ownership. Player calls commit validated authoritative intent and return server handles. Success does not confirm transport, client receipt, actuation or displacement. NPC operations continue to execute through the same MV2 physical implementation on the server.
 
-**Impulses currently require server ownership.** `ApplyImpulse` returns `false, "MotionImpulseRequiresServerOwnership"` when the assembly has a client owner, before issuing an impulse. Server-owned NPCs and explicitly server-owned Characters support server impulses. If game code chooses server ownership, it owns that decision and its consequences; KRF never transfers ownership temporarily or silently. See Roblox's [ApplyImpulse ownership contract](https://create.roblox.com/docs/reference/engine/classes/BasePart#ApplyImpulse). Client-owned impulse execution remains a limitation until the planned owner-client executor lands.
+KRF assigns the selected player assembly with traditional `CanSetNetworkOwnership` / `SetNetworkOwner(player)` where permitted and verifies ownership server-side. The client also checks its current Character, live ActorView, replicated readiness, selected-root marker and assembly availability. The local `ReceiveAge` simulator hint is an additional readiness check, not proof of ownership; Roblox decides actual simulation. Anchored, streamed, unavailable or reassigned assemblies suspend local actuation. Current sustained intent can resume on the same usable assembly; expired impulses cannot. There is no fallback to a second server player actuator. WalkSpeed and JumpPower remain server-only Property writes.
 
-This isn't a server-authoritative movement security system; other physics scripts, Humanoid control and ownership/replication latency affect results. The planned owner-client execution/prediction work preserves these authoring methods and handles while moving player physical execution to a single owning-client executor. NPCs continue to execute on the server.
+`KRF.Movement` is an owner-only state projection over ordinary framework Networking. It contains Actor-lifetime operation identities, revisions, current sustained configuration and bounded recent impulses. It does not stream CFrames. Releases remove operations from current state, so recovery needs no historical release event. Roblox replicates simulated transforms to observers.
+
+Each Actor admits at most 16 sustained operations, retains at most 32 recent impulses, and permits 120 creates/updates/impulses per second. Release remains available at the rate limit. Impulses expire after **0.35 seconds** of server time; eviction, readiness loss or prolonged recovery may prevent application. Known identities are never replayed. Publication capture faults retry current state; a successful author call still promises only intent commit.
+
+### Local client API
+
+`KRF.ClientMovementRuntime.ApplyImpulse(actorView, impulse)` and `.TargetVelocity(actorView, options)`, `.ApplyForce(actorView, options)`, `.HoldPosition(actorView, options)` use the same vector/configuration/handle contracts. Call these with the local player's current Character ActorView after Client.Init. Other or retired views fail with `MovementLocalCharacterRequired`; unavailable simulation fails with `MotionOwnershipUnavailable`.
+
+Direct client operations affect local physics only. They do not authorize Actions, spend Resources, create server intent or participate in automatic adoption. Games managing advanced prediction own their reconciliation. Neither a local operation nor a client's resulting position proves a trusted gameplay outcome.
+
+### Action-linked prediction
+
+`Client.Init({ movementPredictions = { [actionId] = { predict = function(ctx) return motionSpec end } } })` declares at most one initial operation per locally admitted Action Start. `MotionSpec` uses `kind = "Impulse"` with `impulse`, or `kind = "Velocity"`, `"Force"`, `"Position"` with the corresponding MV2 options. Returning nil skips prediction. Producers must be synchronous, non-yielding and complete within 5 ms; malformed descriptors, faults, yields and over-budget producers skip prediction without changing the request.
+
+Every catalog Action must exist in `actionRequestSchemas` and have an `actionPredictionPolicies` entry. Movement and Presentation share one eligibility verdict per original Start. The producer receives the exact wire-admitted parameters, original ActorView, Action ID and originalStartKey; policy parameter mutations are not reused. Admission occurs after egress for both direct requests and Input routes. Missing/blocked/unknown eligibility never blocks the original server request. No Presentation definition or client Action callback is required.
+
+Pass optional second-argument metadata on the matching **server** call:
+
+```lua
+movement:ApplyImpulse(impulse, {
+    prediction = { actor = ctx.actor, actionId = ctx.actionId, sequenceId = ctx.sequenceId },
+})
+```
+
+The same metadata argument follows sustained creation options. It identifies one active, self-directed server activation on the moved owner Character. Duplicate, invalid or foreign origin markers fail before committing state. A bounded marker history rejects old identities conservatively rather than reusing them. Never mark victim knockback with the attacker's activation. Further operations are independent and normally unmarked. Action completion never releases an adopted server contribution.
+
+KRF matches the original admitted request to its Accepted sequence within the same Actor lifetime and Action ID. Acceptance alone does not confirm motion. A marked operation may arrive first: unresolved same-Action correlation waits up to **1 second**. If an impulse remains ambiguous, KRF diagnoses potentially missed motion and suppresses a possible duplicate. An ambiguous sustained operation takes over current authoritative configuration after retiring unsupported speculative actuation. Proven-unmatched fresh operations execute normally, including when no prediction catalog exists.
+
+Unsupported speculative constraints expire after **2 seconds**. Rejection removes them immediately; Unknown retains bounded state without rejecting or resending the Action. Compact fired-operation correlation remains after actuator expiry. Bounded history eviction can conservatively miss marked impulses; it cannot safely guess whether an old unresolved operation already fired. Mismatches and expiry emit `[Movement]` diagnostics. If a native impulse attempt fails its post-call readiness check, prediction reports uncertainty and keeps a conservative association tombstone: momentum may already have changed, so matching authority must not replay it.
+
+A confirmed sustained match adopts one existing handle and updates its configuration in place. A confirmed impulse is not replayed; differing impulse parameters are diagnosed as physical divergence. An already-applied speculative impulse cannot be undone on rejection. Earlier velocity/displacement may remain. There is no rewind, resimulation, teleportation or compensating force. Server-authoritative gameplay validation and any separately authored safe correction remain game responsibilities. Client-owned physics is not cheat-proof.
 
 See the [Movement guide](./guide) for knockback, sustained steering and separate attacker/victim holds.

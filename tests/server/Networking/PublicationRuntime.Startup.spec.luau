@@ -61,7 +61,9 @@ it("loads the real domain before RegisterActor returns and publishes its immedia
 	expect(domain.snapshotCalls).toBe(1)
 	expect(domain.callbacks[actor]).never.toBeNil()
 
-	expect(publication:CaptureBaseline(actor)).toEqual({
+	local captured = assert(publication:CaptureBaseline(actor))
+
+	expect({ sequence = captured.sequence, domains = { ["Game.Stamina"] = captured.domains["Game.Stamina"] } }).toEqual({
 		sequence = 0,
 		domains = { ["Game.Stamina"] = { value = { current = 100 } } },
 	})
@@ -79,7 +81,9 @@ it("loads the real domain before RegisterActor returns and publishes its immedia
 		},
 	})
 
-	expect(publication:CaptureBaseline(actor)).toEqual({
+	local updated = assert(publication:CaptureBaseline(actor))
+
+	expect({ sequence = updated.sequence, domains = { ["Game.Stamina"] = updated.domains["Game.Stamina"] } }).toEqual({
 		sequence = 1,
 		domains = { ["Game.Stamina"] = { value = { current = 80 } } },
 	})

@@ -3,6 +3,7 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
+      "MovementSchemas": { "$path": "../Movement/Schemas.luau" },
       "Packages": { "$className": "Folder", "KRF": { "$path": "../../../src" } }
     },
     "ServerScriptService": {

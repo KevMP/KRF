@@ -5,6 +5,7 @@ local ActionTypes = require(script.Parent.Action.types)
 local PresentationTypes = require(script.Parent.Presentation.types)
 local NetworkingTypes = require(script.Parent.Networking.types)
 
+local MovementTypes = require(script.Parent.Movement.types)
 local types = {}
 
 export type StartupFailure = { system: string, reason: string }
@@ -17,6 +18,7 @@ export type ClientInitConfig = {
 	actionPredictionPolicies: PresentationTypes.ActionPredictionPolicies?,
 	hintPredictionPolicies: PresentationTypes.HintPredictionPolicies?,
 	presentations: { PresentationTypes.PresentationDefinition }?,
+	movementPredictions: MovementTypes.MovementPredictions?,
 }
 
 export type ClientUnreliableObserver = NetworkingTypes.ClientUnreliableObserver

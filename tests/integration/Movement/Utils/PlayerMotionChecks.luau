@@ -1,15 +1,15 @@
 --!strict
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local KRF = require(ReplicatedStorage.Packages.KRF)
 
 local PlayerMotionChecks = {}
 
-export type OwnershipResult = { player: string, rejectedImpulseVelocityDeltaX: number, serverOwnedImpulseDeltaX: number }
+export type OwnershipResult = { player: string, ownerImpulseDeltaX: number, prediction: { any } }
 
 function PlayerMotionChecks.Run(control: RemoteEvent, ready: { [Player]: boolean }): { OwnershipResult }
 	local results: { OwnershipResult } = {}
+
 	local deadline: number = os.clock() + 30
 
 	while #Players:GetPlayers() < 2 or not ready[Players:GetPlayers()[1]] or not ready[Players:GetPlayers()[2]] do
@@ -27,7 +27,7 @@ function PlayerMotionChecks.Run(control: RemoteEvent, ready: { [Player]: boolean
 		root.Name = "HumanoidRootPart"
 		root.Size = Vector3.new(2, 2, 2)
 		root.RootPriority = 127
-		root.Position = Vector3.new(index * 25, 150, -100)
+		root.Position = Vector3.new(index * 25, 15000, -100)
 		root.Parent = character
 
 		local head: Part = Instance.new("Part")
@@ -61,21 +61,30 @@ function PlayerMotionChecks.Run(control: RemoteEvent, ready: { [Player]: boolean
 		local movement = actor:GetController("MovementController") :: KRF.MovementController
 		local token: number = 0
 
-		local function sample(): (Vector3, Vector3, number)
+		local function sample(mode: string?, rtt: number?): (Vector3, Vector3, number, any)
 			token += 1
 			local position: Vector3? = nil
 			local velocity: Vector3? = nil
 			local count: number = -1
+			local metrics: any = nil
 
 			local connection: RBXScriptConnection = control.OnServerEvent:Connect(
-				function(sender: Player, received: any, point: Vector3, speed: Vector3, actuators: number)
+				function(
+					sender: Player,
+					received: any,
+					point: Vector3,
+					speed: Vector3,
+					actuators: number,
+					measurement: any
+				)
 					if sender == player and received == token then
 						position, velocity, count = point, speed, actuators
+						metrics = measurement
 					end
 				end
 			)
 
-			control:FireClient(player, token)
+			control:FireClient(player, token, mode, rtt)
 			local timeout: number = os.clock() + 5
 
 			while position == nil and os.clock() < timeout do
@@ -84,9 +93,12 @@ function PlayerMotionChecks.Run(control: RemoteEvent, ready: { [Player]: boolean
 
 			connection:Disconnect()
 			assert(position and velocity, "Owner client did not report physics")
-			assert(root:GetNetworkOwner() == player, "Fixture lost client network ownership")
 
-			return position, velocity, count
+			if mode ~= "Unowned" then
+				assert(root:GetNetworkOwner() == player, "Fixture lost client network ownership")
+			end
+
+			return position, velocity, count, metrics
 		end
 
 		local success: boolean, failure: any = pcall(function()
@@ -114,11 +126,14 @@ function PlayerMotionChecks.Run(control: RemoteEvent, ready: { [Player]: boolean
 				movement:ApplyForce({ force = Vector3.yAxis * root.AssemblyMass * (workspace.Gravity + 40) })
 
 			assert(force, "Force handle must be created")
+			task.wait(0.3)
+			local _, forceStart: Vector3, forceStartCount: number = sample()
+			assert(forceStartCount == 1, "Owner must install force before measuring acceleration")
 			task.wait(0.6)
 			local _, accelerated: Vector3, forceCount: number = sample()
 
 			assert(
-				accelerated.Y > beforeForce.Y + 5 and forceCount == 1,
+				accelerated.Y > forceStart.Y + 5 and forceCount == 1,
 				`Owner force failed: before={beforeForce} after={accelerated} nativeCount={forceCount} active={#movement:GetActiveMotions()} mass={root.AssemblyMass} state={humanoid:GetState().Name} position={root.Position}`
 			)
 
@@ -146,33 +161,67 @@ function PlayerMotionChecks.Run(control: RemoteEvent, ready: { [Player]: boolean
 			local applied: boolean, impulseReason: string? =
 				movement:ApplyImpulse(Vector3.xAxis * root.AssemblyMass * 20)
 
-			assert(
-				not applied and impulseReason == "MotionImpulseRequiresServerOwnership",
-				"Client-owned impulse must fail clearly until owner execution is available"
-			)
-
+			assert(applied, impulseReason)
 			task.wait(0.2)
 			local _, impulseSpeed: Vector3, impulseCount: number = sample()
-			assert(impulseCount == 0 and #movement:GetActiveMotions() == 0, "Impulse created sustained state")
-			-- Rejection must not issue physical work. MV4 supplies the owner executor.
 			local clientDelta: number = impulseSpeed.X - beforeClientImpulse.X
+			assert(impulseCount == 0 and clientDelta > 10, `Owner impulse missing: delta={clientDelta}`)
+
+			for _, child in root:GetChildren() do
+				assert(
+					not (child:IsA("Constraint") and child.Name == "KRF_Motion"),
+					"Server created a second player actuator"
+				)
+			end
+
+			local retained =
+				assert(movement:ApplyForce({ force = Vector3.yAxis * root.AssemblyMass * workspace.Gravity }))
+
+			task.wait(0.2)
 			root:SetNetworkOwner(nil)
-			task.wait(0.3)
-			assert(root:GetNetworkOwner() == nil, "Fixture must explicitly own server impulse execution")
-			local beforeImpulse: Vector3 = root.AssemblyLinearVelocity
-			assert(movement:ApplyImpulse(Vector3.xAxis * root.AssemblyMass * 20))
-			RunService.PostSimulation:Wait()
-			local serverDelta: number = root.AssemblyLinearVelocity.X - beforeImpulse.X
-			assert(serverDelta > 10, `Server-owned Character impulse did not apply: deltaX={serverDelta}`)
+			task.wait(0.4)
+			local _, _, suspended = sample("Unowned")
+			assert(suspended == 0, "Owner failed to suspend after ownership loss")
+			root:SetNetworkOwner(player)
+			task.wait(0.4)
+			local _, _, recovered = sample()
+			assert(recovered == 1, "Current sustained intent failed to recover after ownership restoration")
+			task.wait(0.2)
+			local measurements: { any } = {}
 
-			table.insert(results, {
-				player = player.Name,
-				rejectedImpulseVelocityDeltaX = clientDelta,
-				serverOwnedImpulseDeltaX = serverDelta,
-			})
+			for _, rtt: number in { 50, 100, 200 } do
+				local _, _, predictedCount, predicted = sample("Dash", rtt)
+				assert(predictedCount == 1, "Dash changed the independent sustained actuator count")
 
-			root:SetNetworkOwnershipAuto()
-			task.wait(0.3)
+				assert(
+					predicted and predicted.firstPhysicsMs >= 0 and predicted.firstPhysicsMs < 125,
+					"Predicted dash missed the next usable local step budget"
+				)
+
+				assert(predicted.measuredRttMs >= rtt * 0.7, "Configured latency did not produce measured RTT")
+
+				assert(
+					predicted.velocityDelta > 4 and predicted.velocityDelta < 12,
+					"Predicted dash missing or applied twice"
+				)
+
+				local _, _, baselineCount, baseline = sample("DashBaseline", rtt)
+				assert(baselineCount == 1, "Baseline dash duplicated or removed an independent actuator")
+
+				assert(
+					baseline
+						and baseline.firstPhysicsMs >= 0
+						and baseline.velocityDelta > 4
+						and baseline.velocityDelta < 12,
+					"Unpredicted dash did not execute exactly once: "
+						.. game:GetService("HttpService"):JSONEncode(baseline)
+				)
+
+				table.insert(measurements, { configuredRttMs = rtt, predicted = predicted, baseline = baseline })
+			end
+
+			retained:Release()
+			table.insert(results, { player = player.Name, ownerImpulseDeltaX = clientDelta, prediction = measurements })
 
 			KRF.ActorRuntime.UnregisterActor(actor)
 			task.wait(0.2)

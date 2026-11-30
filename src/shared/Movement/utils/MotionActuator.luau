@@ -1,5 +1,6 @@
 --!strict
 local MotionConfig = require(script.Parent.MotionConfig)
+local RunService = game:GetService("RunService")
 
 export type Actuator = {
 	attachment: Attachment,
@@ -9,7 +10,7 @@ export type Actuator = {
 local MotionActuator = {}
 
 function MotionActuator.ApplyImpulse(root: BasePart, impulse: Vector3): (boolean, string?)
-	if root:GetNetworkOwner() ~= nil then
+	if RunService:IsServer() and root:GetNetworkOwner() ~= nil then
 		return false, "MotionImpulseRequiresServerOwnership"
 	end
 

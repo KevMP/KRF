@@ -393,6 +393,7 @@ function PresentationRuntime.Install(
 			}, {
 				Delay = prediction.Delay or delay,
 				Measure = prediction.Measure or os.clock,
+				Estimate = prediction.Estimate,
 			})
 
 			predictor = coordinator

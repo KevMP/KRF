@@ -5,7 +5,7 @@ local JestGlobals: any = require(ReplicatedStorage.DevPackages.JestGlobals)
 local it: any = JestGlobals.it
 local expect: any = JestGlobals.expect
 local Types = require(KRF.client.Presentation.types)
-local Validator = require(KRF.client.Presentation.ActionPredictionPolicyValidator)
+local Validator = require(KRF.client.Action.ActionPredictionPolicyValidator)
 local PredictionUtils = require(script.Parent.Utils.PresentationPredictionTestUtils)
 
 local function reasonFor(value: any): string?

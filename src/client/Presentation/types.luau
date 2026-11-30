@@ -190,47 +190,13 @@ export type PresentationDefinition = {
 	read create: (PresentationContext) -> (),
 }
 
-export type ActionPredictionResourceRequirement = {
-	min: number?,
-	max: number?,
-	minPercent: number?,
-	maxPercent: number?,
-}
-
-export type ActionPredictionResourceCost = {
-	amount: number?,
-	percent: number?,
-	multiplierProperty: string?,
-}
-
-export type ActionPredictionCheckContext = {
-	read actor: ActorTypes.ActorView,
-	read actionId: string,
-	read originalStartKey: string,
-	read parameters: any?,
-}
-
-export type ActionPredictionPolicy = {
-	read requiredTags: { string }?,
-	read blockedTags: { string }?,
-	read resourceRequirements: { [string]: ActionPredictionResourceRequirement }?,
-	read costs: { [string]: number | ActionPredictionResourceCost }?,
-	read canPredictStart: ((ActionPredictionCheckContext) -> boolean?)?,
-}
-
-export type ActionPredictionPolicies = { [string]: ActionPredictionPolicy }
-
-export type CompiledActionPredictionPolicy = {
-	read actionId: string,
-	read requiredTags: { string },
-	read blockedTags: { string },
-	read resourceIds: { string },
-	read resourceRequirements: { [string]: ActionPredictionResourceRequirement },
-	read costs: { [string]: ActionPredictionResourceCost },
-	read canPredictStart: ((ActionPredictionCheckContext) -> boolean?)?,
-}
-
-export type ActionPredictionPolicyCatalog = { [string]: CompiledActionPredictionPolicy }
+export type ActionPredictionResourceRequirement = ActionTypes.ActionPredictionResourceRequirement
+export type ActionPredictionResourceCost = ActionTypes.ActionPredictionResourceCost
+export type ActionPredictionCheckContext = ActionTypes.ActionPredictionCheckContext
+export type ActionPredictionPolicy = ActionTypes.ActionPredictionPolicy
+export type ActionPredictionPolicies = ActionTypes.ActionPredictionPolicies
+export type CompiledActionPredictionPolicy = ActionTypes.CompiledActionPredictionPolicy
+export type ActionPredictionPolicyCatalog = ActionTypes.ActionPredictionPolicyCatalog
 
 export type HintPredictionPolicy = {
 	read actorIdField: string,
@@ -240,7 +206,7 @@ export type HintPredictionPolicy = {
 export type HintPredictionPolicies = { [string]: HintPredictionPolicy }
 export type HintPredictionPolicyCatalog = { [string]: HintPredictionPolicy }
 
-export type ActionPredictionEstimate = "LikelyAllowed" | "LikelyBlocked" | "Unknown"
+export type ActionPredictionEstimate = ActionTypes.ActionPredictionEstimate
 
 export type PresentationEventCatalog = { [PresentationEventDescriptor]: { [string]: { PresentationDefinition } } }
 
@@ -280,6 +246,9 @@ export type PresentationPredictionPort = {
 	read ObserveStartPayloads: ((RequestTypes.ActionStartPayload) -> ()) -> () -> (),
 	read Delay: ((number, () -> ()) -> () -> ())?,
 	read Measure: (() -> number)?,
+	read Estimate: ((
+		ActionTypes.ActionPredictionCheckContext
+	) -> (ActionTypes.ActionPredictionEstimate, string?, string?))?,
 }
 
 export type PresentationSubscriptionEnvironment = {

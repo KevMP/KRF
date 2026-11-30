@@ -4,7 +4,7 @@ local JestGlobals = require(ReplicatedStorage.DevPackages.JestGlobals)
 local it: (string, () -> ()) -> () = JestGlobals.it :: any
 local expect = JestGlobals.expect
 local KRF = require(ReplicatedStorage.Packages.KRF)
-local MotionActuator = require(ReplicatedStorage.Packages.KRF.server.Movement.utils.MotionActuator)
+local MotionActuator = require(ReplicatedStorage.Packages.KRF.shared.Movement.utils.MotionActuator)
 
 local applyImpulse = MotionActuator.ApplyImpulse
 local updateActuator = MotionActuator.Update

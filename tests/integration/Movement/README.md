@@ -22,24 +22,30 @@ velocities, mixed influences and impulses under sustained controls, position
 updates, collision with an anchored wall, momentum-preserving release and Actor
 cleanup. MV1 Tag/Property updates are exercised while a hold is active.
 
-Two actual clients each automatically own a welded player Character with fixed
-topology and mass, placed well above the floor. Their Humanoids use PlatformStand
-to isolate primitive physics from motor braking and avatar asset loading; the
-earlier R15 checks exercise normal locomotion. Server-issued velocity, force and
-position contributions must appear and take effect on that owning
-client. A client-owned impulse must fail with the documented ownership reason;
-an explicitly server-owned Character must gain the requested impulse velocity.
-The server checks `GetNetworkOwner()` during sampling, then verifies actuator removal on the client
-after unregister. The fixture's RemoteEvent only requests observations; it never
-executes motion on the client or changes the production execution boundary.
+Two actual clients initialize KRF with the normal native consumer installer. Each
+owns a welded Character with fixed topology and mass, placed high above the floor.
+PlatformStand isolates primitive physics from motor braking and avatar asset
+loading; the earlier R15 checks exercise normal locomotion.
 
-Client-owned impulse delivery isn't supported by the initial server executor.
-The regression check requires a clear rejection rather than reporting a known
-no-op as success. The result includes per-player velocity drift after rejection
-and the actual server-owned impulse delta. The fixture explicitly
-changes ownership only to prove server impulse execution, then restores automatic
-ownership. Production KRF preserves ownership. Client-owned impulse delivery is
-deferred to the owner-client executor; this fixture doesn't claim to prove it.
+Server-authored velocity, force, position and impulses must execute on the owner
+client. The server must have no KRF player constraints. The fixture checks actual
+server network ownership, deliberately transfers it away and back, verifies local
+suspension and recovery of current sustained intent, and checks teardown. NPC
+operations retain server execution. The test control RemoteEvent requests
+observations and test Actions; production motion travels through ordinary KRF
+Networking, never through that test channel.
+
+Dash runs through the real shared Action schema and client request/Accepted path,
+with zero Presentation definitions. A warm request calibrates scheduler overhead
+before the fixture adds ordered transport delay and small jitter for target
+50/100/200 ms measured request RTT. Results record measured RTT, input-to-first
+local physics response and velocity change against an unpredicted baseline.
+The automated feel gate requires a ready predicted response within 125 ms and a
+single 8-stud/second velocity change (tolerance 4–12); exact frame timing is not
+promised. Inspect trajectories and correction artifacts under the target game's
+rigs, collision and constraints before shipping. This fixture does not establish
+server trust in client-reported positions or prove deterministic positional
+reconciliation.
 
 Run this suite separately from `test:unit`: both runners use Studio plugins, and
 simultaneous runs can attach the unit runner to the native fixture's place.

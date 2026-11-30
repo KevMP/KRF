@@ -10,7 +10,7 @@ local Types = require(KRF.client.Presentation.types)
 local Schema: NetworkingTypes.Schema = require(KRF.shared.Networking.Schema)
 local Catalog = require(KRF.shared.ActionRequest.ActionRequestCatalog)
 local PayloadCodec = require(KRF.shared.ActionRequest.utils.ActionPayloadCodec)
-local Validator = require(KRF.client.Presentation.ActionPredictionPolicyValidator)
+local Validator = require(KRF.client.Action.ActionPredictionPolicyValidator)
 
 export type Delay = { due: number, callback: () -> (), cancelled: boolean }
 
