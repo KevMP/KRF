@@ -58,8 +58,10 @@ end
 for _, catalog: { ActionTypes.ActionFactory } in { {}, { action("Private.Secret", "ServerOnly") } } do
 	it("omits Actions domain and metadata when no visible actions exist, catalog size " .. #catalog, function()
 		expect(Server.Init({ actions = catalog })).toBe(true)
-		expect(Domains.GetAll()).toEqual({})
-		expect(protocol().manifest.domains).toEqual({})
+		expect(Domains.Get("KRF.Actions")).toBeNil()
+		expect(#Domains.GetAll()).toBe(1)
+		expect(protocol().runtime.domainsById["KRF.Actions"]).toBeNil()
+		expect(#protocol().manifest.domains).toBe(1)
 		local decoded: SharedTypes.ProtocolMessage?, reason: string? = ProtocolCodec.Decode(protocol().bootstrapBuffer)
 		expect(reason).toBeNil()
 		expect(decoded).toEqual({ kind = "Bootstrap", manifest = protocol().manifest })
@@ -140,8 +142,8 @@ it("keeps bootstrap bytes identical across declaration order and private Action 
 
 	expect(buffer.tostring(protocol().bootstrapBuffer)).toBe(previous)
 	-- The equal-byte assertion alone could pass if Actions were omitted entirely.
-	expect(#protocol().manifest.domains).toBe(1)
-	expect(protocol().manifest.domains[1].id).toBe("KRF.Actions")
+	expect(#protocol().manifest.domains).toBe(2)
+	expect(protocol().runtime.domainsById["KRF.Actions"].id).toBe("KRF.Actions")
 	expect(string.find(buffer.tostring(protocol().bootstrapBuffer), "Private.", 1, true)).toBeNil()
 end)
 

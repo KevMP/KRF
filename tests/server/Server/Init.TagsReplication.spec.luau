@@ -85,8 +85,10 @@ do
 			local started: boolean, failure: Server.StartupFailure? = Server.Init({ tags = catalog })
 			expect(failure).toBeNil()
 			expect(started).toBe(true)
-			expect(Domains.GetAll()).toEqual({})
-			expect(protocol().manifest.domains).toEqual({})
+			expect(Domains.Get("KRF.Tags")).toBeNil()
+			expect(#Domains.GetAll()).toBe(1)
+			expect(protocol().runtime.domainsById["KRF.Tags"]).toBeNil()
+			expect(#protocol().manifest.domains).toBe(1)
 
 			local decoded: SharedTypes.ProtocolMessage?, reason: string? =
 				ProtocolCodec.Decode(protocol().bootstrapBuffer)
@@ -105,7 +107,7 @@ it("publishes the exact built-in id through the ordinary registry beside a game 
 
 	expect(failure).toBeNil()
 	expect(started).toBe(true)
-	expect(#Domains.GetAll()).toBe(2)
+	expect(#Domains.GetAll()).toBe(3)
 	local domain: ReplicationTypes.LoadedReplicationDomainDefinition? = Domains.Get("KRF.Tags")
 	assert(domain ~= nil, "Expected generated built-in Tags domain")
 	expect(domain.audience).toBe("All")

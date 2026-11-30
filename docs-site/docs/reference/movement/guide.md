@@ -51,7 +51,7 @@ See [Movement API](./api) for the public surface.
 
 ## Apply knockback
 
-For a hit reaction, issue one world-space impulse from server gameplay code. These examples assume KRF is required, `Server.Init` has succeeded, and `actor` is a registered Actor with a valid motion root. Impulse targets must currently be server-owned; a client-owned assembly returns `MotionImpulseRequiresServerOwnership`. See the [execution boundary](./api#execution-boundary) before using impulses on player Characters or NPCs with automatic client ownership.
+For a hit reaction, issue one world-space impulse from server gameplay code. These examples assume KRF is required, `Server.Init` has succeeded, and `actor` is a registered Actor with a valid motion root. Current player Characters receive owner-client intent. NPC impulses require server-owned assemblies; an NPC assigned to a client returns `MotionImpulseRequiresServerOwnership`. See the [execution boundary](./api#execution-boundary) before using impulses on player Characters or NPCs with automatic client ownership.
 
 ```lua
 local movement = actor:GetController("MovementController") :: KRF.MovementController
@@ -98,7 +98,7 @@ Tune force caps for the assembly mass, gravity and the desired acceleration. Con
 
 ## Hold an attacker and victim separately
 
-An up-tilt can launch a victim and then hold both Actors at independent absolute world positions. The game decides hit validity, timing and those points. This example requires a server-owned victim assembly for its impulses. With `attacker` and `victim` registered, and `attackerPoint` and `victimPoint` chosen world-space `Vector3` values:
+An up-tilt can launch a victim and then hold both Actors at independent absolute world positions. The game decides hit validity, timing and those points. For an NPC victim, its impulse requires a server-owned assembly; a player victim executes on its owning client. With `attacker` and `victim` registered, and `attackerPoint` and `victimPoint` chosen world-space `Vector3` values:
 
 ```lua
 local attackerMovement = attacker:GetController("MovementController") :: KRF.MovementController
@@ -163,3 +163,109 @@ end
 ```
 
 KRF doesn't attach motion handles to Actions automatically. Without these authored releases, completing the Action leaves the contribution active until explicit release or Controller/Actor/assembly teardown. No timer is inferred. Inspect current contributions with `movement:GetActiveMotions()` when diagnosing forgotten cleanup.
+
+## Predict a Dash on the owner client
+
+A dash can start its initial physical impulse before the server result arrives. Put the request schema in a shared ModuleScript named `ActionRequestSchemas` under ReplicatedStorage. It defines the network payload; the server still validates the gameplay direction.
+
+```lua
+-- ReplicatedStorage/ActionRequestSchemas
+local KRF = require(game:GetService("ReplicatedStorage").Packages.KRF)
+return {
+    Dash = { start = KRF.Schema.Struct({ x = KRF.Schema.F32, z = KRF.Schema.F32 }) },
+}
+```
+
+Initialize the server before registering player Characters. Each spawn must have its own Actor lifetime. The server marker explicitly names the same Actor's activation; this is the operation the client may adopt.
+
+```lua
+-- ServerScriptService/Dash.server
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local KRF = require(ReplicatedStorage.Packages.KRF)
+local schemas = require(ReplicatedStorage.ActionRequestSchemas)
+
+local function Dash(): KRF.ActionDefinition
+    return {
+        id = "Dash",
+        visibility = "ClientVisible",
+        autoGrant = true,
+        onCanStart = function(ctx)
+            local direction = Vector3.new(ctx.parameters.x, 0, ctx.parameters.z)
+            return direction.Magnitude <= 1
+        end,
+        onStart = function(ctx)
+            local movement = ctx.actor:GetController("MovementController") :: KRF.MovementController
+            local direction = Vector3.new(ctx.parameters.x, 0, ctx.parameters.z)
+            local committed, reason = movement:ApplyImpulse(direction * 120, {
+                prediction = { actor = ctx.actor, actionId = ctx.actionId, sequenceId = ctx.sequenceId },
+            })
+            if not committed then warn(reason) end
+            ctx:End()
+        end,
+    }
+end
+
+assert(KRF.Server.Init({ actions = { Dash }, actionRequestSchemas = schemas }))
+local function bindPlayer(player: Player)
+    local function bindCharacter(character: Model)
+        character:WaitForChild("HumanoidRootPart")
+        if player.Character ~= character then return end
+        local actor, reason = KRF.ActorRuntime.RegisterActor(character)
+        assert(actor, reason)
+        character.Destroying:Connect(function() KRF.ActorRuntime.UnregisterActor(actor) end)
+    end
+    player.CharacterAdded:Connect(bindCharacter)
+    if player.Character then task.spawn(bindCharacter, player.Character) end
+end
+Players.PlayerAdded:Connect(bindPlayer)
+for _, player in Players:GetPlayers() do bindPlayer(player) end
+```
+
+Initialize the client with a policy and one descriptor producer. No Presentation is needed. This example requests a Dash with Q through the direct Action API; an ordinary configured Input route to Dash uses the same admission and prediction path.
+
+```lua
+-- StarterPlayerScripts/Dash.client
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local KRF = require(ReplicatedStorage.Packages.KRF)
+
+assert(KRF.Client.Init({
+    actionRequestSchemas = require(ReplicatedStorage.ActionRequestSchemas),
+    actionPredictionPolicies = { Dash = {} },
+    movementPredictions = {
+        Dash = {
+            predict = function(ctx)
+                local direction = Vector3.new(ctx.parameters.x, 0, ctx.parameters.z)
+                return { kind = "Impulse", impulse = direction * 120 }
+            end,
+        },
+    },
+}))
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed or input.KeyCode ~= Enum.KeyCode.Q then return end
+    local character = Players.LocalPlayer.Character
+    local actor = if character then KRF.ActorViewRegistry.GetActorViewByModel(character) else nil
+    if actor then
+        KRF.ClientActionRuntime.RequestAction(actor, "Dash", { x = 1, z = 0 })
+    end
+end)
+```
+
+Only an admitted Start may predict, after the request has gone through egress. The server remains responsible for costs, cooldowns, hit/range validation and other rules; add those to the Action and shared prediction policy when the game needs them. An impulse is raw force over time and depends on mass, so tune 120 for the intended rig. A rejected speculative impulse may already have displaced the player. Exact association prevents replay of the operation; it does not restore the resulting position or velocity.
+
+For a sustained initial operation, return a Velocity, Force or Position descriptor and place the same second metadata argument on its server creation call. Keep the returned server handle, call `Update` for steering, and `Release` at the authored gameplay boundary, as in the examples above. Ending Dash alone does not release it.
+
+For an enemy UpTilt or knockback, use the victim's server MovementController without an attacker prediction marker:
+
+```lua
+local victimMovement = victim:GetController("MovementController") :: KRF.MovementController
+assert(victimMovement:ApplyImpulse(Vector3.new(0, 600, 0)))
+local hold = assert(victimMovement:HoldPosition({ position = victimPoint, maxForce = 20000 }))
+assert(hold:Update({ position = nextVictimPoint }))
+hold:Release()
+```
+
+The victim owner receives that intent without a prediction catalog or Presentation. NPC victims execute on the server. See the [execution and reconciliation contracts](./api#execution-boundary) for the 0.35-second impulse freshness window, bounded correlation, Unknown outcomes and ownership recovery limits.

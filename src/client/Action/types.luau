@@ -246,4 +246,56 @@ export type ClientActionOwner = ClientActionRoutes & {
 	Destroy: () -> (),
 }
 
+export type ActionPredictionResourceRequirement = {
+	min: number?,
+	max: number?,
+	minPercent: number?,
+	maxPercent: number?,
+}
+
+export type ActionPredictionResourceCost = {
+	amount: number?,
+	percent: number?,
+	multiplierProperty: string?,
+}
+
+export type ActionPredictionCheckContext = {
+	read actor: ActorTypes.ActorView,
+	read actionId: string,
+	read originalStartKey: string,
+	read parameters: any?,
+}
+
+export type ActionPredictionPolicy = {
+	read requiredTags: { string }?,
+	read blockedTags: { string }?,
+	read resourceRequirements: { [string]: ActionPredictionResourceRequirement }?,
+	read costs: { [string]: number | ActionPredictionResourceCost }?,
+	read canPredictStart: ((ActionPredictionCheckContext) -> boolean?)?,
+}
+
+export type ActionPredictionPolicies = { [string]: ActionPredictionPolicy }
+
+export type CompiledActionPredictionPolicy = {
+	read actionId: string,
+	read requiredTags: { string },
+	read blockedTags: { string },
+	read resourceIds: { string },
+	read resourceRequirements: { [string]: ActionPredictionResourceRequirement },
+	read costs: { [string]: ActionPredictionResourceCost },
+	read canPredictStart: ((ActionPredictionCheckContext) -> boolean?)?,
+}
+
+export type ActionPredictionPolicyCatalog = { [string]: CompiledActionPredictionPolicy }
+
+export type ActionPredictionEstimate = "LikelyAllowed" | "LikelyBlocked" | "Unknown"
+
+export type ActionPredictionCoordinator = {
+	read ObserveActionRequest: ((ActionRequestEvent) -> ()) -> () -> (),
+	read ObserveStartPayloads: ((RequestTypes.ActionStartPayload) -> ()) -> () -> (),
+	read Estimate: (ActionPredictionCheckContext) -> (ActionPredictionEstimate, string?, string?),
+	read Decode: (RequestTypes.ActionStartPayload) -> (boolean, any),
+	read Destroy: () -> (),
+}
+
 return {}

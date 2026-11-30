@@ -7,7 +7,7 @@ local PayloadCodec = require(script.Parent.Parent.Parent.Parent.shared.ActionReq
 local CommandConstants = require(script.Parent.Parent.Parent.Parent.shared.Networking.utils.CommandConstants)
 local Attempts = require(script.Parent.PresentationPredictionAttempt)
 local Deferrals = require(script.Parent.PresentationPredictionDeferrals)
-local Eligibility = require(script.Parent.PresentationPredictionEligibility)
+local Eligibility = require(script.Parent.Parent.Parent.Action.utils.ActionPredictionEligibility)
 local Hints = require(script.Parent.PresentationPredictionHints)
 
 type Attempt = Attempts.Attempt
@@ -31,6 +31,7 @@ export type PredictionHost = {
 export type PredictionOptions = {
 	read Delay: (number, () -> ()) -> () -> (),
 	read Measure: () -> number,
+	read Estimate: ((Types.ActionPredictionCheckContext) -> (Types.ActionPredictionEstimate, string?, string?))?,
 }
 
 export type Prediction = {
@@ -315,17 +316,24 @@ function Prediction.new(
 					parameters = parameters,
 				})
 
-				local estimate: Types.ActionPredictionEstimate, _reason: string?, diagnostic: string? =
-					Eligibility.Estimate(
+				local estimate: Types.ActionPredictionEstimate
+				local diagnostic: string?
+				local _reason: string?
+
+				if options.Estimate then
+					estimate, _reason, diagnostic = options.Estimate(context)
+				else
+					estimate, _reason, diagnostic = Eligibility.Estimate(
 						catalog.policies[attempt.actionId],
 						attempt.actor,
 						host.IsStateReady(attempt.actor),
 						context,
 						options.Measure
 					)
+				end
 
 				if diagnostic ~= nil then
-					report(attempt.actionId, attempt.actor, "Prediction" .. diagnostic)
+					report(attempt.actionId, attempt.actor, "Prediction" .. (diagnostic :: string))
 				end
 
 				if estimate == "LikelyAllowed" and not attempt.retired then

@@ -22,7 +22,7 @@ Definitions describe the rules shared by Actors. Controllers hold the changing s
 
 [Properties](./properties/guide) separate a character's base stats from the values gameplay reads after modifiers. [Tags](./tags/guide) represent statuses such as Stunned, Blocking or Winded, with optional durations, stacks and Property modifiers.
 
-[MovementController](./movement/guide) applies resolved WalkSpeed and JumpPower to Humanoid-backed Actors automatically. It also supplies independent physical impulses, velocity targets, forces and world-position holds for movable Actor assemblies. A slow can use a Tag modifier; knockback and aerial holds use the physical operations.
+[MovementController](./movement/guide) applies resolved WalkSpeed and JumpPower to Humanoid-backed Actors automatically. It also supplies independent physical impulses, velocity targets, forces and world-position holds for movable Actor assemblies. Player physics executes on the owner client; eligible locally requested Actions may predict one declared initial operation. A slow can use a Tag modifier; knockback and aerial holds use the physical operations.
 
 A Winded Tag can halve a StaminaRegen Property while leaving its base value alone. Removing Winded removes its contribution; game code doesn't need to remember and restore an old stat that another effect may have changed.
 

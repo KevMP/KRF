@@ -86,8 +86,16 @@ local endpoint: RBXScriptConnection = reliable.OnClientEvent:Connect(function(pa
 
 			if message.kind == "Bootstrap" then
 				bootstrapSeen = true
-				assert(#message.manifest.domains == 1, "Expected ordinary built-in Tags domain")
-				local domain: SharedTypes.ManifestDomain = message.manifest.domains[1]
+				assert(#message.manifest.domains == 2, "Expected Tags and owner Movement domains")
+				local selected: SharedTypes.ManifestDomain? = nil
+
+				for _, candidate: SharedTypes.ManifestDomain in message.manifest.domains do
+					if candidate.id == "KRF.Tags" then
+						selected = candidate
+					end
+				end
+
+				local domain: SharedTypes.ManifestDomain = assert(selected, "Missing KRF.Tags domain")
 
 				assert(
 					domain.id == "KRF.Tags" and domain.state.kind == "Map" and domain.state.key.kind == "Enum",

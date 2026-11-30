@@ -13,19 +13,23 @@ local ControlInstallation = require(script.Controls.utils.ControlInstallation)
 local InputInstallation = require(script.Input.utils.InputInstallation)
 local ActionInstallation = require(script.Action.utils.ClientActionInstallation)
 local ActionRequestTypes = require(script.Parent.shared.ActionRequest.types)
-local ActionRequestRuntimeTypes = require(script.ActionRequest.types)
 local ActionRequestCatalog = require(script.Parent.shared.ActionRequest.ActionRequestCatalog)
 local ActionTypes = require(script.Action.types)
 local PolicyValidator = require(script.Action.ActionInputPolicyValidator)
 local ActionRequestInstallation = require(script.ActionRequest.utils.ClientActionRequestInstallation)
 local ObservationInstallation = require(script.Action.utils.ActionObservationInstallation)
 
+local MovementTypes = require(script.Movement.types)
+local MovementValidator = require(script.Movement.MovementPredictionValidator)
+local MovementInstallation = require(script.Movement.utils.MovementInstallation)
+local ActionState = require(script.Action.utils.ClientActionRuntimeState)
+local PredictionCoordinator = require(script.Action.utils.ActionPredictionCoordinator)
+
 local PresentationTypes = require(script.Presentation.types)
 local PresentationRegistry = require(script.Presentation.PresentationRegistry)
 local PresentationRuntime = require(script.Presentation.PresentationRuntime)
-local PredictionPolicyValidator = require(script.Presentation.ActionPredictionPolicyValidator)
+local PredictionPolicyValidator = require(script.Action.ActionPredictionPolicyValidator)
 local HintPolicyValidator = require(script.Presentation.HintPredictionPolicyValidator)
-local ActionRuntimeState = require(script.Action.utils.ClientActionRuntimeState)
 local ActionRequestState = require(script.ActionRequest.utils.ClientActionRequestState)
 
 export type StartupFailure = ClientTypes.StartupFailure
@@ -43,6 +47,7 @@ local CONFIG_FIELDS: { [string]: boolean } = {
 	actionPredictionPolicies = true,
 	hintPredictionPolicies = true,
 	presentations = true,
+	movementPredictions = true,
 }
 
 table.freeze(CONFIG_FIELDS)
@@ -52,17 +57,24 @@ local function prepare(config: any): (
 	ActionRequestTypes.ActionRequestCatalog?,
 	ActionTypes.ActionInputCatalog?,
 	PresentationTypes.PresentationCatalog?,
-	StartupFailure?
+	StartupFailure?,
+	ActionTypes.ActionPredictionPolicyCatalog?,
+	MovementTypes.MovementPredictions?
 )
 	if config == nil then
-		return nil, nil, nil, nil
+		return nil,
+			nil,
+			nil,
+			nil,
+			table.freeze({}) :: ActionTypes.ActionPredictionPolicyCatalog,
+			table.freeze({}) :: MovementTypes.MovementPredictions
 	elseif type(config) ~= "table" then
-		return nil, nil, nil, { system = "Client", reason = "ClientConfigInvalid" }
+		return nil, nil, nil, { system = "Client", reason = "ClientConfigInvalid" }, nil, nil
 	end
 
 	for field: any in next, config do
 		if type(field) ~= "string" or not CONFIG_FIELDS[field] then
-			return nil, nil, nil, { system = "Client", reason = "ClientConfigFieldUnknown" }
+			return nil, nil, nil, { system = "Client", reason = "ClientConfigFieldUnknown" }, nil, nil
 		end
 	end
 
@@ -75,7 +87,7 @@ local function prepare(config: any): (
 		catalog, reason = ActionRequestCatalog.Compile(schemas)
 
 		if catalog == nil then
-			return nil, nil, nil, { system = "ActionRequest", reason = reason :: string }
+			return nil, nil, nil, { system = "ActionRequest", reason = reason :: string }, nil, nil
 		end
 	end
 
@@ -83,21 +95,28 @@ local function prepare(config: any): (
 		PolicyValidator.Compile(rawget(config, "actionInputPolicies"), catalog)
 
 	if policies == nil then
-		return nil, nil, nil, { system = "ActionInput", reason = policyReason :: string }
+		return nil, nil, nil, { system = "ActionInput", reason = policyReason :: string }, nil, nil
 	end
 
 	local predictions: PresentationTypes.ActionPredictionPolicyCatalog?, predictionReason: string? =
 		PredictionPolicyValidator.Compile(rawget(config, "actionPredictionPolicies"), catalog)
 
 	if predictions == nil then
-		return nil, nil, nil, { system = "Presentation", reason = predictionReason :: string }
+		return nil, nil, nil, { system = "Presentation", reason = predictionReason :: string }, nil, nil
 	end
 
 	local hintPredictions: PresentationTypes.HintPredictionPolicyCatalog?, hintReason: string? =
 		HintPolicyValidator.Compile(rawget(config, "hintPredictionPolicies"))
 
 	if hintPredictions == nil then
-		return nil, nil, nil, { system = "Presentation", reason = hintReason :: string }
+		return nil, nil, nil, { system = "Presentation", reason = hintReason :: string }, nil, nil
+	end
+
+	local movementPredictions, movementReason =
+		MovementValidator.Compile(rawget(config, "movementPredictions"), catalog, predictions)
+
+	if movementPredictions == nil then
+		return nil, nil, nil, { system = "Movement", reason = movementReason :: string }, nil, nil
 	end
 
 	local presentations: PresentationTypes.PresentationCatalog? = nil
@@ -108,11 +127,11 @@ local function prepare(config: any): (
 		presentations, reason = PresentationRegistry.Prepare(rawPresentations, predictions, hintPredictions)
 
 		if presentations == nil then
-			return nil, nil, nil, { system = "Presentation", reason = reason :: string }
+			return nil, nil, nil, { system = "Presentation", reason = reason :: string }, nil, nil
 		end
 	end
 
-	return catalog, policies, presentations, nil
+	return catalog, policies, presentations, nil, predictions, movementPredictions
 end
 
 local function dispose(callback: (() -> ())?): ()
@@ -134,7 +153,7 @@ function Client.Init(config: ClientTypes.ClientInitConfig?): (boolean, StartupFa
 
 	attempted = true
 
-	local requestCatalog: ActionRequestTypes.ActionRequestCatalog?, inputPolicies: ActionTypes.ActionInputCatalog?, presentations: PresentationTypes.PresentationCatalog?, configFailure: StartupFailure? =
+	local requestCatalog: ActionRequestTypes.ActionRequestCatalog?, inputPolicies: ActionTypes.ActionInputCatalog?, presentations: PresentationTypes.PresentationCatalog?, configFailure: StartupFailure?, predictionPolicies: ActionTypes.ActionPredictionPolicyCatalog?, movementPredictions: MovementTypes.MovementPredictions? =
 		prepare(config)
 
 	if configFailure ~= nil then
@@ -154,6 +173,8 @@ function Client.Init(config: ClientTypes.ClientInitConfig?): (boolean, StartupFa
 	local disconnect: (() -> ())? = nil
 	local cancelTimeout: (() -> ())? = nil
 	local cleanupPresentation: (() -> ())? = nil
+	local cleanupMovement: (() -> ())? = nil
+	local predictionCore: ActionTypes.ActionPredictionCoordinator? = nil
 	local cleanupConsumers: (() -> ())? = nil
 	local cleanupInput: (() -> ())? = nil
 	local cleanupActions: (() -> ())? = nil
@@ -177,6 +198,14 @@ function Client.Init(config: ClientTypes.ClientInitConfig?): (boolean, StartupFa
 		local stopPresentation: (() -> ())? = cleanupPresentation
 		cleanupPresentation = nil
 		dispose(stopPresentation)
+		dispose(cleanupMovement)
+		cleanupMovement = nil
+
+		if predictionCore then
+			predictionCore.Destroy()
+			predictionCore = nil
+		end
+
 		local stopControls: (() -> ())? = cleanupControls
 		cleanupControls = nil
 		dispose(stopControls)
@@ -312,19 +341,22 @@ function Client.Init(config: ClientTypes.ClientInitConfig?): (boolean, StartupFa
 					finish(false, "ReadyRejected")
 				else
 					-- All other installation steps and the handshake have succeeded.
+					local requests = ActionRequestState.Get()
+
+					if requests and movementPredictions and next(movementPredictions) ~= nil then
+						predictionCore = PredictionCoordinator.new(predictionPolicies or {}, requests, readiness)
+					end
+
+					cleanupMovement = MovementInstallation.Install(movementPredictions or {}, predictionCore, readiness)
+
 					if presentations ~= nil then
-						local requests: ActionRequestRuntimeTypes.ClientActionRequestRuntime? = ActionRequestState.Get()
-						local prediction: PresentationTypes.PresentationPredictionPort? = nil
+						local prediction: PresentationTypes.PresentationPredictionPort? = predictionCore
 
-						if requests ~= nil then
-							local owner: ActionRequestRuntimeTypes.ClientActionRequestRuntime = requests
-
+						if prediction == nil and requests ~= nil then
 							prediction = {
-								ObserveActionRequest = ActionRuntimeState.ObserveActionRequest,
-								ObserveStartPayloads = function(observer: (
-									ActionRequestRuntimeTypes.ActionStartPayload
-								) -> ()): () -> ()
-									return owner:ObserveStartPayloads(observer)
+								ObserveActionRequest = ActionState.ObserveActionRequest,
+								ObserveStartPayloads = function(observer)
+									return requests:ObserveStartPayloads(observer)
 								end,
 							}
 						end
