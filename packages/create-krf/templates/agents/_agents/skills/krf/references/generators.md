@@ -152,6 +152,7 @@ See [actors-and-controllers.md](actors-and-controllers.md).
 | `--visibility <visibility>` | `ServerOnly`, or `ClientVisible` with `--requestable` | Whether clients see it running |
 | `--required-tag <TagId>` | None | A Tag the caster must have. Repeatable |
 | `--blocked-tag <TagId>` | None | A Tag that stops it starting. Repeatable |
+| `--interrupting-tag <TagId>` | None | A Tag whose addition interrupts running instances. Repeatable; requires an installed runtime with `interruptingTags` support |
 | `--active-tag <TagId[:seconds]>` | None | A Tag held while it runs. Repeatable |
 | `--applied-tag <TagId[:seconds]>` | None | A Tag that outlives it. Repeatable |
 | `--requirement <Resource:...>` | None | A Resource condition, such as `Mana:min=10` or `Stamina:minPercent=0.5`. Keys are `min`, `max`, `minPercent` and `maxPercent`; percents are fractions from 0 to 1. Repeatable |
@@ -167,7 +168,7 @@ See [actors-and-controllers.md](actors-and-controllers.md).
 | `--on-disconnect <policy>` | `Keep` | `Keep` or `Interrupt` when the player leaves. `held` always interrupts |
 
 ```bash
-npm run createAction -- --name Fireball --recipe channel --duration 1.5 --cost Mana=20 --blocked-tag Stunned --active-tag Casting --lock Cast --requestable --start-field "Target:Array(F32,3)" --yes --json
+npm run createAction -- --name Fireball --recipe channel --duration 1.5 --cost Mana=20 --blocked-tag Stunned --interrupting-tag Stunned --active-tag Casting --lock Cast --requestable --start-field "Target:Array(F32,3)" --yes --json
 ```
 
 `--start-field`, `--stop-field`, `--client-stop`, `--allow-input-interrupt` and `--on-disconnect` describe the client request, so they need `--requestable`. An `instant` Action can't take a Stop, so it rejects `--client-stop` and `--stop-field`.

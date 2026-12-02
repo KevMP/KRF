@@ -46,6 +46,8 @@ The [testing chapter](/tutorial/test-the-game) shows a useful KRF spec and links
 npm run createAction -- --name Meditate --recipe held --requestable --auto-grant --yes
 ```
 
+For an Action canceled by stun, add `--blocked-tag Stunned --interrupting-tag Stunned`. The first flag prevents starts while Stunned is present; the second interrupts running instances when it is added. `--interrupting-tag` is repeatable and requires an installed KRF runtime whose Action types declare `interruptingTags`. It stays in the server definition, outside shared prediction requirements.
+
 The generator writes a typed `--!strict` module. Catalog loaders discover generated modules on the next build. For a catalog not present in the starter, it can create the loader and wire it into startup while that script retains the structure the generator recognizes.
 
 | Script | Catalog folder | Startup field |

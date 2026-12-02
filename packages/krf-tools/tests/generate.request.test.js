@@ -13,6 +13,7 @@ const ACTION_DEFAULTS = {
 	visibility: "ServerOnly",
 	requiredTags: [],
 	blockedTags: [],
+	interruptingTags: [],
 	activeTags: [],
 	appliedTags: [],
 	requirements: [],
@@ -190,6 +191,9 @@ test("rejects contradictory or malformed options with the flag that caused them"
 		["action", { requirements: ["Mana:above=1"] }, /Invalid --requirement/],
 		["action", { activeTags: ["Burning:soon"] }, /Invalid --active-tag/],
 		["action", { blockedTags: ["Stunned", "Stunned"] }, /Invalid --blocked-tag: 'Stunned' is listed twice/],
+		["action", { interruptingTags: ["Stunned", "Stunned"] }, /Invalid --interrupting-tag: 'Stunned' is listed twice/],
+		["action", { interruptingTags: [""] }, /Invalid --interrupting-tag/],
+		["action", { interruptingTags: "Stunned" }, /Invalid --interrupting-tag/],
 		["action", { hooks: ["onDance"] }, /Invalid --hook/],
 		["action", { hooks: ["onStart"] }, /instant recipe already writes onStart/],
 		["action", { startFields: ["Target:U32"] }, /--start-field describes the client request, so it needs --requestable/],
@@ -230,4 +234,14 @@ test("the other kinds default to private, deny-by-default shapes", () => {
 	assert.deepEqual(normalizeRequest("command", { name: "CastSpell" }).options, { target: "Actor", requestFields: [], resultFields: [], authorize: "deny" });
 	assert.deepEqual(normalizeRequest("hint", { name: "ImpactFx" }).options, { direction: "ServerToClient", target: "Actor", mode: "Pulse", payloadFields: [], authorize: "deny" });
 	assert.deepEqual(normalizeRequest("domain", { name: "ComboState" }).options, { audience: "Owner", stateFields: [], events: [], observe: false });
+});
+
+
+test("interrupting Tags preserve declaration order and can also be start gates", () => {
+	const options = normalizeRequest("action", { name: "Channel", options: {
+		interruptingTags: ["Stunned", "Rooted"], blockedTags: ["Stunned"], requiredTags: ["Rooted"],
+	} }).options;
+	assert.deepEqual(options.interruptingTags, ["Stunned", "Rooted"]);
+	assert.deepEqual(options.blockedTags, ["Stunned"]);
+	assert.deepEqual(options.requiredTags, ["Rooted"]);
 });

@@ -74,7 +74,7 @@ KRF checks everything before the Action starts: grant, Tag gates, Resource requi
 
 Put prices in `costs`, never in a `Spend` call inside a callback. KRF doesn't undo changes your callbacks make when a later check rejects the start. Costs are paid once when the Action starts and are never refunded.
 
-Gates are checked only at the start. If the caster gets Stunned while channeling, the Action keeps running until something interrupts it. See [Interrupt an Action](#interrupt-an-action).
+Gates are checked only at the start. Declare `interruptingTags` when applying a status such as Stunned should cancel a running Action. See [Interrupt an Action](#interrupt-an-action).
 
 ## Keep start rules in one shared module
 
@@ -97,7 +97,7 @@ The generated server definition requires it from `ReplicatedStorage.Shared.Actio
 
 An Action only server code starts, without `--requestable`, has no client to predict for, so the generator keeps its fields inline. So does a game on a KRF version older than Action prediction.
 
-Only the start rules belong in the module. `activeTags`, `appliedTags`, locks and callbacks stay in the server definition.
+Only the start rules belong in the module. `interruptingTags`, `activeTags`, `appliedTags`, locks and callbacks stay in the server definition.
 
 ## Put Tags on the caster
 
@@ -121,6 +121,7 @@ An interrupt cancels an Action before it finishes. Every interrupt carries a rea
 
 | Interrupted by | How | Reason |
 | --- | --- | --- |
+| A Tag added to its Actor | `--interrupting-tag` / `interruptingTags` on the running Action | `ActionInterruptingTagPresent:<tagId>` |
 | The Action itself | `context:Interrupt(reason)` | Yours |
 | Other server code | `actions:InterruptAction(sequenceId, reason)` | Yours |
 | An incoming Action that takes its lock | `--interruptible-by` on the running Action | `ActionLockPreempted` |
@@ -128,45 +129,33 @@ An interrupt cancels an Action before it finishes. Every interrupt carries a rea
 | A failing callback | An error in `onStart`, or an error or yield in `onUpdate` | `ActionStartFailed`, `ActionUpdateFailed` |
 | The Actor ending | Death, respawn or unregistering | `ActionControllerDestroyed` |
 
-Nothing interrupts an Action because of a status. To make a stun cancel a channel, listen for the Tag when the Action starts, and disconnect when it finishes. Don't poll `HasTag` in `onUpdate`. An event costs nothing until the stun actually happens.
+Declare `interruptingTags` to cancel an Action when a listed Tag is added to its Actor. Generate a channel with both start blocking and running interruption:
+
+```bash
+npm run createAction -- --name ChannelHeal --recipe held --blocked-tag Stunned --interrupting-tag Stunned --requestable --yes --json
+```
+
+The server definition keeps the interruption rule next to its lifecycle:
 
 ```lua
 function ChannelHeal(): KRF.ActionDefinition
-	local stunConnection: KRF.Connection? = nil
-
-	local function disconnectStun(): ()
-		if stunConnection ~= nil then
-			stunConnection:Disconnect()
-			stunConnection = nil
-		end
-	end
-
 	return {
 		id = "ChannelHeal",
 		visibility = "ClientVisible",
 		blockedTags = ChannelHealRequirements.blockedTags,
-		onStart = function(context: KRF.ActionExecutionContext): ()
-			local tags = context.actor:GetController("TagController") :: KRF.TagController
-
-			stunConnection = tags.OnTagAdded:Connect(function(_actor: KRF.Actor, tagId: string): ()
-				if tagId == "Stunned" then
-					context:Interrupt("Stunned")
-				end
-			end)
-		end,
-		onEnd = function(_context: KRF.ActionExecutionContext): ()
-			disconnectStun()
-		end,
-		onInterrupt = function(_context: KRF.ActionExecutionContext, _reason: string): ()
-			disconnectStun()
+		interruptingTags = { "Stunned" },
+		onStopRequested = function(context: KRF.ActionExecutionContext): ()
+			context:End()
 		end,
 	}
 end
 ```
 
-`blockedTags` covers a caster who is already stunned when the Action starts. The listener covers a stun that lands while it runs.
+From server gameplay, apply `tags:AddTag("Stunned")` to the target Actor's TagController. KRF interrupts every matching active instance on that Actor through the normal terminal lifecycle, including lock release, owned active Tag cleanup and replication. It disconnects the listener when the ActionController is destroyed.
 
-For a rule that covers many Actions, such as "a stun interrupts everything", server code has to interrupt each running activation by its sequence ID. ActionController has no query for running activations, so record sequence IDs from `OnActionStarted` and forget them on `OnActionEnded` and `OnActionInterrupted`.
+`blockedTags` rejects a start while Stunned is already present. `interruptingTags` reacts only to additions while an instance is active: a pre-existing Tag or a refresh does not interrupt. Omitted and empty lists preserve existing behavior. `interruptibleBy` and `canBeInterruptedBy` govern lock preemption and cannot veto this explicit interruption. Activations started by an interruption callback are not included in the same addition's target snapshot.
+
+For a custom rule beyond listed Tag additions, server code can call `InterruptAction` for each target sequence ID. Record those IDs from `OnActionStarted` and forget them on `OnActionEnded` and `OnActionInterrupted`.
 
 Use `onInterrupt` for anything that should differ from a normal finish:
 

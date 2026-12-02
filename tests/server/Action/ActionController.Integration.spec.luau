@@ -57,13 +57,13 @@ local function registerActor(): (Actor, ActionController)
 	return registeredActor, controller :: ActionController
 end
 
-it("auto-attaches one KRF-owned ActionController after successful startup without a speculative dependency", function()
+it("auto-attaches one KRF-owned ActionController after its TagController dependency", function()
 	local started: boolean, failure = Server.Init({ actions = {} })
 	expect(started).toBe(true)
 	expect(failure).toBeNil()
 	local definition = ControllerRegistry.Get("ActionController")
 	expect(definition).never.toBeNil()
-	expect((definition :: any).dependsOn).toBeNil()
+	expect((definition :: any).dependsOn).toEqual({ "TagController" })
 	expect((definition :: any).autoAttach).never.toBe(false)
 	local _actor: Actor, controller: ActionController = registerActor()
 	expect(controller:GetGrantedActions()).toEqual({})

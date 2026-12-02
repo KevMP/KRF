@@ -4,7 +4,7 @@ import { TOOLS_COMMAND, TOOLS_VERSION } from "../compatibility.js";
 import { ExitCode, KrfToolError, formatError } from "../errors.js";
 import { applyProjectChanges } from "../files.js";
 import { CATALOGS, KINDS, PRESENTATION_EVENTS } from "./catalogs.js";
-import { assertMovementPredictionSupport, assertPresentationSupport, createConsumer, findProjectRoot, readKrfDependency, supportsActionPrediction } from "./consumer.js";
+import { assertInterruptingTagsSupport, assertMovementPredictionSupport, assertPresentationSupport, createConsumer, findProjectRoot, readKrfDependency, supportsActionPrediction } from "./consumer.js";
 import { planGeneration, projectCatalog } from "./plan.js";
 import { promptForMissing } from "./prompts.js";
 import { errorResult, exitCodeOf, formatResult, resultOf } from "./report.js";
@@ -33,6 +33,7 @@ const KIND_OPTIONS = {
 		{ ...VISIBILITY, description: "ServerOnly or ClientVisible (default: ServerOnly; ClientVisible with --requestable)" },
 		repeat("--required-tag <TagId>", "a Tag the Actor must have to start it", "requiredTags"),
 		repeat("--blocked-tag <TagId>", "a Tag that stops it from starting", "blockedTags"),
+		repeat("--interrupting-tag <TagId>", "a Tag whose addition interrupts it while running", "interruptingTags"),
 		repeat("--active-tag <TagId[:seconds]>", "a Tag the Action holds while it runs", "activeTags"),
 		repeat("--applied-tag <TagId[:seconds]>", "a Tag the Action applies that outlives it", "appliedTags"),
 		repeat("--requirement <Resource:min=..,max=..,minPercent=..,maxPercent=..>", "a Resource condition checked before it starts", "requirements"),
@@ -184,6 +185,7 @@ export async function runGenerator(argv, io) {
 		if (io.interactive && !flags.yes && !flags.json) input = await promptForMissing(kind, input, { prompts: io.prompts, known: projectCatalog(consumer) });
 
 		const request = normalizeRequest(kind, input);
+		if (kind === "action" && request.options.interruptingTags.length > 0) assertInterruptingTagsSupport(consumer, krf.version);
 		if (kind === "presentation") assertPresentationSupport(consumer, krf.version);
 		if (kind === "movement-prediction") assertMovementPredictionSupport(consumer, krf.version);
 		const plan = planGeneration(consumer, request, krf.alias, { prediction: supportsActionPrediction(consumer, krf.version) });

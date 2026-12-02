@@ -52,6 +52,7 @@ export type ActionControllerInstances = {
 	RequestStop: (self: ActionControllerInstances, sequenceId: number, parameters: any?) -> (boolean, string?),
 	EndAction: (self: ActionControllerInstances, sequenceId: number) -> (boolean, string?),
 	InterruptAction: (self: ActionControllerInstances, sequenceId: number, reason: string) -> (boolean, string?),
+	InterruptForTag: (self: ActionControllerInstances, tagId: string) -> (),
 	Destroy: (self: ActionControllerInstances) -> (),
 }
 
@@ -1049,6 +1050,42 @@ function ActionControllerInstancesModule.new(
 
 	function instances:InterruptAction(sequenceId: number, reason: string): (boolean, string?)
 		return interruptById(sequenceId, reason)
+	end
+
+	function instances:InterruptForTag(tagId: string): ()
+		if controllerState.destroyed then
+			return
+		end
+
+		-- Capture this addition's targets before hooks can start new activations.
+		local matching: { InternalActionInstance } = {}
+
+		for _, instance: InternalActionInstance in activeBySequenceId do
+			if table.find(instance.definition.interruptingTags, tagId) ~= nil then
+				table.insert(matching, instance)
+			end
+		end
+
+		table.sort(matching, function(left: InternalActionInstance, right: InternalActionInstance): boolean
+			return left.sequenceId < right.sequenceId
+		end)
+
+		local failure: ActionMutationJournal.MutationFailure? = nil
+
+		for _, instance: InternalActionInstance in matching do
+			if not controllerState.destroyed and isActive(instance) then
+				local success: boolean, detail: any =
+					pcall(interruptById, instance.sequenceId, "ActionInterruptingTagPresent:" .. tagId)
+
+				if not success and failure == nil then
+					failure = { value = detail }
+				end
+			end
+		end
+
+		if failure ~= nil then
+			error(failure.value, 0)
+		end
 	end
 
 	function instances:Destroy(): ()

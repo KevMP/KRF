@@ -147,3 +147,72 @@ it("owns applied Tag options independently of source mutation", function()
 	expect(table.isfrozen(loaded.appliedTags)).toBe(true)
 	expect(table.isfrozen(loaded.appliedTags[1])).toBe(true)
 end)
+
+it("normalizes omitted and empty interrupting Tags to frozen empty arrays", function()
+	for _, definition: ActionDefinition in
+		{
+			{ id = "Action.Attack", visibility = "ServerOnly" },
+			{ id = "Action.Attack", visibility = "ServerOnly", interruptingTags = {} },
+		}
+	do
+		ActionRegistry._resetForTests()
+		local loaded: boolean, reason: string? = loadDefinition(definition)
+		expect(loaded).toBe(true)
+		expect(reason).toBeNil()
+
+		local result: ActionTypes.LoadedActionDefinition =
+			ActionRegistry.Get("Action.Attack") :: ActionTypes.LoadedActionDefinition
+
+		expect(result.interruptingTags).toEqual({})
+		expect(table.isfrozen(result.interruptingTags)).toBe(true)
+	end
+end)
+
+it("owns interrupting Tag IDs in declaration order independently of start gates", function()
+	local ids: { string } = { "Tag.Bleeding", "Tag.Blocking" }
+
+	local definition: ActionDefinition = {
+		id = "Action.Attack",
+		visibility = "ServerOnly",
+		requiredTags = { "Tag.Bleeding" },
+		blockedTags = { "Tag.Blocking" },
+		interruptingTags = ids,
+	}
+
+	local loaded: boolean, reason: string? = loadDefinition(definition)
+	expect(loaded).toBe(true)
+	expect(reason).toBeNil()
+	ids[1] = "Tag.Unknown"
+
+	local result: ActionTypes.LoadedActionDefinition =
+		ActionRegistry.Get("Action.Attack") :: ActionTypes.LoadedActionDefinition
+
+	expect(result.interruptingTags).toEqual({ "Tag.Bleeding", "Tag.Blocking" })
+	expect(table.isfrozen(result.interruptingTags)).toBe(true)
+
+	local execution: ActionTypes.InternalActionImplementation?, executionReason: string? =
+		ActionRegistry.CreateExecution("Action.Attack")
+
+	expect(execution ~= nil).toBe(true)
+	expect(executionReason).toBeNil()
+end)
+
+it("rejects malformed and unregistered interrupting Tag IDs before publication", function()
+	local cases: { { value: any, reason: string } } = {
+		{ value = "Tag.Blocking", reason = "ActionInterruptingTagsMustBeTable" },
+		{ value = { named = "Tag.Blocking" }, reason = "ActionInterruptingTagsMustBeArray" },
+		{ value = { [2] = "Tag.Blocking" }, reason = "ActionInterruptingTagsMustBeArray" },
+		{ value = { false }, reason = "ActionInterruptingTagIdMustBeString" },
+		{ value = { "" }, reason = "ActionInterruptingTagIdCannotBeEmpty" },
+		{ value = { "Tag.Blocking", "Tag.Blocking" }, reason = "ActionInterruptingTagIdDuplicate" },
+		{ value = { "Tag.Unknown" }, reason = "ActionInterruptingTagUnknown:Tag.Unknown" },
+	}
+
+	for _, case in cases do
+		local definition: any = { id = "Action.Attack", visibility = "ServerOnly", interruptingTags = case.value }
+		local loaded: boolean, reason: string? = loadDefinition(definition)
+		expect(loaded).toBe(false)
+		expect(reason).toBe(case.reason)
+		expect(ActionRegistry.IsLoaded()).toBe(false)
+	end
+end)
