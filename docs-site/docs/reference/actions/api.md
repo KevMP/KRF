@@ -16,6 +16,7 @@ type ActionFactory = () -> KRF.ActionDefinition
 | `visibility` | `"ServerOnly" \| "ClientVisible"` | Required |
 | `autoGrant` | `boolean?` | `false` |
 | `requiredTags`, `blockedTags` | `{ string }?` | Empty; registered IDs |
+| `interruptingTags` | `{ string }?` | Empty; distinct registered Tag IDs whose addition interrupts active instances |
 | `activeTags`, `appliedTags` | `{ string \| { id: string, duration: number? } }?` | Empty; registered Tag IDs and positive finite duration overrides |
 | `resourceRequirements` | `{ [string]: ActionResourceRequirement }?` | Empty; registered Resource IDs |
 | `costs` | `{ [string]: number \| ActionResourceCost }?` | Empty; registered Resource IDs |
@@ -26,6 +27,8 @@ type ActionFactory = () -> KRF.ActionDefinition
 There is no `kind`, built-in phase, duration or automatic completion field. Generator recipes produce ordinary factories and callbacks.
 
 Tag applications follow the registered duplicate policy. `activeTags` cleanup removes only applications created by that activation and still owned by it. Ignored duplicates and refreshes of existing applications do not transfer ownership; a later external refresh can invalidate that cleanup ownership. See [Tag ownership](../tags/guide#let-an-action-own-a-status).
+
+`interruptingTags` reacts to the Actor's `OnTagAdded` event. Every matching still-active instance is interrupted with `ActionInterruptingTagPresent:<tagId>`, using the same cleanup, lifecycle and replication as explicit Interrupt. This bypasses `interruptibleBy` and `canBeInterruptedBy`, which govern lock preemption. An omitted or empty list has no effect. Already-present Tags do not gate a new start, and refreshes do not interrupt; also declare `blockedTags` to reject starts while the status is present. New activations started by interruption callbacks are not targets of that same addition.
 
 ### Resource requirements and costs {#resource-requirements-and-costs}
 

@@ -1,6 +1,7 @@
 --!strict
 local ActionTypes = require(script.Parent.types)
 local ActorTypes = require(script.Parent.Parent.Actor.types)
+local TagTypes = require(script.Parent.Parent.Tags.types)
 local SignalTypes = require(script.Parent.Parent.Parent.shared.Signal.types)
 local SignalModule = require(script.Parent.Parent.Parent.shared.Signal.SignalModule)
 local OwnedSignalsModule = require(script.Parent.Parent.Parent.shared.Signal.OwnedSignals)
@@ -49,6 +50,14 @@ function ActionControllerModule.new(actor: Actor): ActionController
 	)
 
 	local controller: ActionController = {} :: ActionController
+	local tags: TagTypes.TagController? = actor:GetController("TagController") :: TagTypes.TagController?
+	local tagAddedConnection: SignalTypes.Connection? = nil
+
+	if tags ~= nil then
+		tagAddedConnection = tags.OnTagAdded:Connect(function(_actor: Actor, tagId: string): ()
+			instances:InterruptForTag(tagId)
+		end)
+	end
 
 	function controller:SetGrants(sourceId: string, actionIds: { string }): (boolean, string?)
 		return grants:SetGrants(sourceId, actionIds)
@@ -251,6 +260,12 @@ function ActionControllerModule.new(actor: Actor): ActionController
 		end
 
 		controllerState.destroyed = true
+
+		if tagAddedConnection ~= nil then
+			tagAddedConnection:Disconnect()
+			tagAddedConnection = nil
+		end
+
 		local success: boolean, failure: any = pcall(instances.Destroy, instances)
 		grants:Destroy()
 		ownedSignals:Destroy()

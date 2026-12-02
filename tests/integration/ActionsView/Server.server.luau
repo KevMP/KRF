@@ -6,6 +6,7 @@ local StudioTestService = game:GetService("StudioTestService")
 local KRF = ReplicatedStorage.Packages.KRF
 local ActionTypes = require(KRF.server.Action.types)
 local ActorTypes = require(KRF.server.Actor.types)
+local TagTypes = require(KRF.server.Tags.types)
 local ReplicationTypes = require(KRF.server.Replication.types)
 local NetworkingTypes = require(KRF.server.Networking.types)
 local SharedTypes = require(KRF.shared.Networking.types)
@@ -26,6 +27,7 @@ local ready: { [Player]: boolean } = {}
 local phase: string = "Ready"
 local completedPhases: { string } = {}
 local finished: boolean = false
+local tagInterruptCleaned: boolean = false
 
 Awareness.new = function(
 	publication: NetworkingTypes.PublicationRuntime,
@@ -133,7 +135,11 @@ local function advance(): ()
 		assert(start("Action.PulseInterrupt") == 6, "Native Interrupt pulse sequence differs")
 		sendPhase("Live")
 	elseif phase == "Live" then
-		assert(actions():EndAction(4))
+		local tags: TagTypes.TagController = actor:GetController("TagController") :: TagTypes.TagController
+		assert(tags:AddTag("Private.Stunned"))
+		assert(tagInterruptCleaned, "Tag interruption did not finish normal cleanup")
+		local ended: boolean, reason: string? = actions():EndAction(4)
+		assert(not ended and reason == "ActionInstanceNotActive", "Stunned must interrupt the active Cast")
 		assert(actions():InterruptAction(3, "Private.InterruptionReason"))
 		sendPhase("Terminal")
 	elseif phase == "Terminal" then
@@ -216,7 +222,10 @@ local initialized: boolean, failure: Server.StartupFailure? = Server.Init({
 	resources = {
 		{ id = "Mana", visibility = "ClientVisible", autoAssign = true, initialValue = 100, max = { value = 100 } },
 	},
-	tags = { { id = "Casting", visibility = "ClientVisible", duplicateBehavior = "Ignore" } },
+	tags = {
+		{ id = "Casting", visibility = "ClientVisible", duplicateBehavior = "Ignore" },
+		{ id = "Private.Stunned", visibility = "ServerOnly", duplicateBehavior = "Refresh" },
+	},
 	actions = {
 		function(): ActionTypes.ActionDefinition
 			return { id = "Action.A", visibility = "ClientVisible", autoGrant = true }
@@ -231,6 +240,15 @@ local initialized: boolean, failure: Server.StartupFailure? = Server.Init({
 				autoGrant = true,
 				costs = { Mana = 20 },
 				activeTags = { "Casting" },
+				interruptingTags = { "Private.Stunned" },
+				onInterrupt = function(context: ActionTypes.ActionExecutionContext, reason: string): ()
+					local tags: TagTypes.TagController =
+						context.actor:GetController("TagController") :: TagTypes.TagController
+
+					assert(reason == "ActionInterruptingTagPresent:Private.Stunned", "Tag identity missing from reason")
+					assert(not context:IsActive() and not tags:HasTag("Casting"), "Terminal hook preceded cleanup")
+					tagInterruptCleaned = true
+				end,
 			}
 		end,
 		function(): ActionTypes.ActionDefinition

@@ -253,8 +253,11 @@ local function runPhase(message: any): ()
 		end, "Native terminal lifecycle missing")
 
 		assert(
-			history[7][1] == "Ended" and history[7][3] == 4 and history[8][1] == "Interrupted" and history[8][3] == 3,
-			"Ended/Interrupted collapsed"
+			history[7][1] == "Interrupted"
+				and history[7][3] == 4
+				and history[8][1] == "Interrupted"
+				and history[8][3] == 3,
+			"Tag-driven or explicit interruption missing"
 		)
 
 		assert(#currentActions:GetActiveActions() == 0, "Terminal Actions retained active state")

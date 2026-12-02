@@ -11,6 +11,7 @@ local SUPPORTED_FIELDS: { [string]: boolean } = {
 	autoGrant = true,
 	requiredTags = true,
 	blockedTags = true,
+	interruptingTags = true,
 	activeTags = true,
 	appliedTags = true,
 	costs = true,
@@ -288,6 +289,18 @@ function ActionValidator.ValidateActionDefinition(
 		"ActionBlockedTagId",
 		preparedTagIds,
 		"ActionBlockedTagUnknown"
+	)
+
+	if not valid then
+		return false, reason
+	end
+
+	valid, reason = ValidateIdList(
+		fields.interruptingTags,
+		"ActionInterruptingTags",
+		"ActionInterruptingTagId",
+		preparedTagIds,
+		"ActionInterruptingTagUnknown"
 	)
 
 	if not valid then

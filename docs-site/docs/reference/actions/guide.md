@@ -56,7 +56,7 @@ costs = { Mana = { amount = 20, multiplierProperty = "ManaCostMultiplier" } },
 
 All supplied thresholds are inclusive and use pre-spend state. A cost is paid once on acceptance. It can be fixed, based on Resource capacity or scaled by an assigned resolved Property. The [API](./api#resource-requirements-and-costs) specifies the formulas.
 
-After acceptance, losing a required Tag or falling below a Resource threshold doesn't automatically stop the ability. Continuous enforcement belongs in game callbacks or an event consumer.
+After acceptance, losing a required Tag or falling below a Resource threshold doesn't automatically stop the ability. Use `interruptingTags` for cancellation on specified Tag additions; other continuous requirements belong in game callbacks or an event consumer.
 
 ## Own a status or leave an effect behind
 
@@ -75,6 +75,28 @@ An accepted request stays accepted even if `onStart` immediately ends it. Its po
 Termination makes the activation inactive and releases locks, updates and remaining owned active Tags before terminal callbacks. End and Interrupt are alternatives; an activation has only one terminal transition. Neither refunds declared costs.
 
 An Action can keep `onStart` suspended for its active lifetime; KRF cancels that suspended coroutine when the activation ends. Separately spawned tasks and connections remain your responsibility. Share cleanup between `onEnd` and `onInterrupt` when both need to release those resources, and recheck `context:IsActive()` after calls that can reenter gameplay.
+
+## Interrupt when a status is applied
+
+To let a stun cancel a channel, declare the status in `interruptingTags`. Include it in `blockedTags` too when a stunned Actor must not start the channel:
+
+```lua
+-- In the channel's ActionDefinition:
+blockedTags = { "Stunned" },
+interruptingTags = { "Stunned" },
+```
+
+Register Stunned as an ordinary Tag, then apply it from server gameplay:
+
+```lua
+local tags = target:GetController("TagController") :: KRF.TagController
+local added: boolean, reason: string? = tags:AddTag("Stunned")
+assert(added, reason)
+```
+
+The addition interrupts every running Action on that Actor that lists Stunned, with reason `ActionInterruptingTagPresent:Stunned`. It releases locks and owned active Tags, fires Interrupted and calls `onInterrupt` through the normal terminal lifecycle. `interruptibleBy` and `canBeInterruptedBy` only govern incoming Actions competing for locks; they do not veto Tag-driven interruption.
+
+`interruptingTags` responds to additions while an instance is active. A pre-existing Tag alone neither blocks nor interrupts a new activation. Refreshing an existing Tag does not emit Added and does not interrupt. Omit the field or use an empty list to leave running Actions unaffected by Tag additions.
 
 ## Update over time
 

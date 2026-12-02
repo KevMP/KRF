@@ -120,7 +120,7 @@ function Server.Init(config: ServerStartConfig): (boolean, StartupFailure?)
 		{ key = "PropertyController", factory = PropertyController.new, dependsOn = { "TagController" } },
 		{ key = "MovementController", factory = MovementController.new, dependsOn = { "PropertyController" } },
 		{ key = "ResourceController", factory = ResourceController.new, dependsOn = { "PropertyController" } },
-		{ key = "ActionController", factory = ActionController.new },
+		{ key = "ActionController", factory = ActionController.new, dependsOn = { "TagController" } },
 	}
 
 	local gameControllers: { ControllerDef } = config.controllers or {}

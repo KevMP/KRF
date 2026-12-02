@@ -152,6 +152,7 @@ function ActionRegistry.Prepare(
 			autoGrant = if definition.autoGrant ~= nil then definition.autoGrant else false,
 			requiredTags = table.clone(definition.requiredTags or {}),
 			blockedTags = table.clone(definition.blockedTags or {}),
+			interruptingTags = table.clone(definition.interruptingTags or {}),
 			activeTags = normalizeTagApplications(definition.activeTags),
 			appliedTags = normalizeTagApplications(definition.appliedTags),
 			resourceRequirements = normalizeRequirements(definition.resourceRequirements),
@@ -162,6 +163,7 @@ function ActionRegistry.Prepare(
 
 		table.freeze(loadedDefinition.requiredTags)
 		table.freeze(loadedDefinition.blockedTags)
+		table.freeze(loadedDefinition.interruptingTags)
 		table.freeze(loadedDefinition.locks)
 		table.freeze(loadedDefinition.interruptibleBy)
 		table.freeze(loadedDefinition)

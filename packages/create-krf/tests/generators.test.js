@@ -753,6 +753,7 @@ test("the Action wizard names each field, lets lists be typed, and writes what t
 			"autoGrant (every Actor can use the Action without a grant)": false,
 			"requiredTags (Tags the Actor must have for the Action to start; comma separated, blank for none; this project has Focused)": "",
 			"blockedTags (Tags that stop the Action from starting; comma separated, blank for none; this project has Focused)": "Focused, Stunned",
+			"interruptingTags (Tags whose addition interrupts the running Action; comma separated, blank for none; this project has Focused)": "",
 			"activeTags (Tags applied while the Action runs, removed when the Action ends; comma separated, blank for none; this project has Focused)": "Focused",
 			"activeTags.Focused.duration (seconds; blank: until the Action ends)": "2",
 			"appliedTags (Tags applied when the Action starts; comma separated, blank for none; this project has Focused)": "Burning",
@@ -948,6 +949,7 @@ return MaxMana
 test("the wizard rejects an out-of-range percent at the question itself", async (t) => {
 	const root = newProject(t);
 	const { prompts } = scriptedPrompts({
+		"interruptingTags (Tags whose addition interrupts the running Action; comma separated, blank for none; this project has Focused)": "",
 		"resourceRequirements (Resources that must be at a certain level for the Action to start; comma separated, blank for none; this project has Energy)": "Energy",
 		"resourceRequirements.Energy.min (lowest amount allowed; blank to skip)": "",
 		"resourceRequirements.Energy.max (highest amount allowed; blank to skip)": "",
@@ -1060,11 +1062,77 @@ test("--help documents each generator's flags", async (t) => {
 	const root = newProject(t);
 	const help = await generate(root, ["action", "--help"]);
 	assert.equal(help.code, 0);
-	for (const flag of ["--name", "--id", "--output", "--recipe", "--duration", "--requestable", "--auto-grant", "--active-tag", "--blocked-tag", "--cost", "--dry-run", "--json", "--yes"]) {
+	for (const flag of ["--name", "--id", "--output", "--recipe", "--duration", "--requestable", "--auto-grant", "--active-tag", "--blocked-tag", "--interrupting-tag", "--cost", "--dry-run", "--json", "--yes"]) {
 		assert.match(help.stdout, new RegExp(flag), flag);
 	}
 	assert.match(help.stdout, /npm run createAction -- --name Fireball/);
 
 	const unknown = await generate(root, ["spell", "--name", "Fireball"]);
 	assert.equal(unknown.code, 2);
+});
+
+
+function installInterruptingTagsRuntime(root) {
+	const target = path.join(root, `Packages/_Index/kevmp_krf@${KRF_RUNTIME.version}/krf/src/server/Action`);
+	fs.mkdirSync(target, { recursive: true });
+	fs.copyFileSync(new URL("../../../src/server/Action/types.luau", import.meta.url), path.join(target, "types.luau"));
+}
+
+test("interrupting Tags stay server-only, warn about unknown Tags and support repeated flags", async (t) => {
+	for (const requestable of [false, true]) {
+		const root = newProject(t);
+		installInterruptingTagsRuntime(root);
+		const result = await generate(root, ["action", "--name", "Channel", "--recipe", "held", "--blocked-tag", "Stunned",
+			"--interrupting-tag", "Stunned", "--interrupting-tag", "Rooted", ...(requestable ? ["--requestable"] : []), "--yes", "--json"]);
+		assert.equal(result.code, 0, result.stderr);
+		const tree = readTree(root);
+		assert.match(tree["src/server/Actions/Channel.luau"], /interruptingTags = \{ "Stunned", "Rooted" \}/);
+		assert.deepEqual(result.json.warnings, [
+			"Tag 'Stunned' is not defined in src/server/Tags; KRF rejects startup until it is.",
+			"Tag 'Rooted' is not defined in src/server/Tags; KRF rejects startup until it is.",
+		]);
+		if (requestable) {
+			assert.doesNotMatch(tree[`${REQUIREMENTS}/Channel.luau`], /interruptingTags/);
+			assert.doesNotMatch(tree[`${PREDICTIONS}/Channel.luau`], /interruptingTags/);
+			assert.doesNotMatch(tree[`${REQUESTS}/Channel.luau`], /interruptingTags/);
+		}
+	}
+});
+
+test("interrupting Tags refuse absent or older installed runtimes before writing", async (t) => {
+	const root = newProject(t);
+	const argv = ["action", "--name", "Channel", "--interrupting-tag", "Stunned", "--yes", "--json"];
+	const before = readTree(root);
+	const absent = await generate(root, argv);
+	assert.equal(absent.json.error.code, "InterruptingTagsRuntimeUnsupported");
+	assert.deepEqual(readTree(root), before);
+	const directory = path.join(root, `Packages/_Index/kevmp_krf@${KRF_RUNTIME.version}/krf/src/server/Action`);
+	fs.mkdirSync(directory, { recursive: true });
+	fs.writeFileSync(path.join(directory, "types.luau"), "export type ActionDefinition = { blockedTags: { string }? }\n");
+	const older = readTree(root);
+	const refused = await generate(root, argv);
+	assert.equal(refused.json.error.code, "InterruptingTagsRuntimeUnsupported");
+	assert.deepEqual(readTree(root), older);
+});
+
+test("the Action wizard accepts interruption Tags independently of start gates", async (t) => {
+	const root = newProject(t);
+	installInterruptingTagsRuntime(root);
+	const scripted = scriptedPrompts({
+		"id (blank: Channel; a namespace such as Combat.Channel is allowed)": "",
+		"requiredTags (Tags the Actor must have for the Action to start; comma separated, blank for none; this project has Focused)": "",
+		"blockedTags (Tags that stop the Action from starting; comma separated, blank for none; this project has Focused)": "",
+		"interruptingTags (Tags whose addition interrupts the running Action; comma separated, blank for none; this project has Focused)": "Stunned, Rooted",
+		"activeTags (Tags applied while the Action runs, removed when the Action ends; comma separated, blank for none; this project has Focused)": "",
+		"appliedTags (Tags applied when the Action starts; comma separated, blank for none; this project has Focused)": "",
+		"resourceRequirements (Resources that must be at a certain level for the Action to start; comma separated, blank for none; this project has Energy)": "",
+		"costs (Resources spent when the Action starts; comma separated, blank for none; this project has Energy)": "",
+		"locks (lock names held while the Action runs; Actions that share a lock never run at the same time; comma separated, blank for none)": "",
+		"hooks (extra lifecycle hook stubs; space to select, enter to confirm)": [[]],
+		"requestable (players can request the Action from the client)": false,
+	});
+	const result = await generate(root, ["action", "--name", "Channel", "--recipe", "held", "--auto-grant", "--visibility", "ServerOnly"], { prompts: scripted.prompts });
+	assert.equal(result.code, 0, result.stderr);
+	assert.match(readTree(root)["src/server/Actions/Channel.luau"], /interruptingTags = \{ "Stunned", "Rooted" \}/);
+	assert.doesNotMatch(readTree(root)["src/server/Actions/Channel.luau"], /blockedTags|requiredTags/);
 });

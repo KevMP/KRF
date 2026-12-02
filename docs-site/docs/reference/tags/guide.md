@@ -46,7 +46,7 @@ Duplicate policies still apply. An ignored duplicate gives the Action no new app
 
 Use independent Stack applications when effects need independent lifetimes, with enough capacity to create those applications. Removing every stack in a cleanup callback would also remove effects belonging to other callers.
 
-Tags used in `requiredTags` and `blockedTags` are start conditions. Adding Stunned doesn't automatically cancel every running Action. Express an interruption in the game behavior that owns it; there is no shipped combat policy that interprets every status name.
+Tags used in `requiredTags` and `blockedTags` are start conditions. An Action can also declare `interruptingTags = { "Stunned" }` to interrupt its active instances when Stunned is added to its Actor. This responds to Added, not refreshes or pre-existing state. Declare Stunned in `blockedTags` too if it should prevent new starts. See [Actions](../actions/guide#interrupt-when-a-status-is-applied).
 
 ## Timed work and the current tick contract
 

@@ -253,6 +253,7 @@ const FLOWS = {
 		if (need("autoGrant")) set("autoGrant", await asker.confirm("autoGrant (every Actor can use the Action without a grant)"));
 		if (need("requiredTags")) set("requiredTags", await asker.ids("requiredTags", "Tags the Actor must have for the Action to start", known.tag));
 		if (need("blockedTags")) set("blockedTags", await asker.ids("blockedTags", "Tags that stop the Action from starting", known.tag));
+		if (need("interruptingTags")) set("interruptingTags", await asker.ids("interruptingTags", "Tags whose addition interrupts the running Action", known.tag));
 		if (need("activeTags")) set("activeTags", await askTagApplications(asker, known, "activeTags", "Tags applied while the Action runs, removed when the Action ends", "until the Action ends"));
 		if (need("appliedTags")) set("appliedTags", await askTagApplications(asker, known, "appliedTags", "Tags applied when the Action starts", "the Tag's default duration"));
 		if (need("requirements")) set("requirements", await askRequirements(asker, known));

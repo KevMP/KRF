@@ -38,6 +38,7 @@ function startRuleLines(depth, options) {
 function actionLines(options, requirements) {
 	return [
 		...(requirements === undefined ? startRuleLines(2, options) : START_RULES.map((field) => `		${field} = ${requirements.variable}.${field},`)),
+		...idField(2, "interruptingTags", options.interruptingTags),
 		...tagApplications("activeTags", options.activeTags),
 		...tagApplications("appliedTags", options.appliedTags),
 		...idField(2, "locks", options.locks),

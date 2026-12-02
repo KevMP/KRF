@@ -70,7 +70,7 @@ Don't multiply by `deltaTime`. In this KRF version it's the 0.1-second step that
 
 A Tag does three things: it marks the Actor, modifies Properties and runs `onTick`. Anything else has to come from code that checks for it.
 
-- Actions check Tags only when they start, through `requiredTags` and `blockedTags`. Adding Stunned doesn't cancel an Action that's already running. If a stun should interrupt, write that in the code that applies the stun.
+- Actions check start eligibility through `requiredTags`, `blockedTags` and `interruptingTags`. Declare `interruptingTags` on an Action to interrupt it when a listed Tag is added to its Actor. A refresh or a pre-existing Tag does not trigger interruption; include the status in `blockedTags` too if it should prevent new starts.
 - Other gameplay asks `tags:HasTag("Blocking")` when it needs to know.
 
 ## React to Tag changes

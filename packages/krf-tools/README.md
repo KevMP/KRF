@@ -14,6 +14,8 @@ See [Project tools](https://kevmp.github.io/KRF/reference/getting-started/projec
 `create*` scripts, their options, result statuses and exit codes. Each release generates code for the `kevmp/krf` versions
 in `SUPPORTED_KRF_VERSIONS`.
 
+Use `npm run createAction -- --name ChannelHeal --recipe held --blocked-tag Stunned --interrupting-tag Stunned --requestable --yes` for an Action interrupted by stun. Repeat `--interrupting-tag` for additional statuses. It writes `interruptingTags` into the server definition and checks the installed runtime supports it; older runtimes are refused before any files are written.
+
 For Movement prediction definitions, run `npm run createMovementPrediction -- --action-id Dash --yes`.
 Use `--motion Impulse|Velocity|Force|Position` to select a descriptor example. The generated callback returns
 `nil` until implemented, and its Action-ID-keyed map is wired through `Client.Init.movementPredictions`.

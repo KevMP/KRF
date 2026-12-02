@@ -115,6 +115,15 @@ export function supportsActionPrediction(consumer, version) {
 	return runtimeIncludes(consumer, version, KRF_VERSIONS_BEFORE_ACTION_PREDICTION, "src/client/Presentation/ActionPredictionPolicyValidator.luau");
 }
 
+export function assertInterruptingTagsSupport(consumer, version) {
+	const types = consumer.read(`Packages/_Index/kevmp_krf@${version}/krf/src/server/Action/types.luau`);
+	if (/\binterruptingTags\s*:/.test(types ?? "")) return;
+
+	throw new KrfToolError("InterruptingTagsRuntimeUnsupported", `KRF ${version} does not declare interruptingTags support in its installed Action types.`, {
+		hint: "Install a KRF runtime with interruptingTags support before using --interrupting-tag.",
+	});
+}
+
 export function assertPresentationSupport(consumer, version) {
 	if (runtimeIncludes(consumer, version, KRF_VERSIONS_BEFORE_PRESENTATION, "src/client/Presentation/PresentationEvents.luau")) return;
 

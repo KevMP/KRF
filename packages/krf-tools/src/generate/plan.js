@@ -103,7 +103,7 @@ function referenceWarnings(consumer, request, folders) {
 
 	if (request.kind === "action") {
 		const { options } = request;
-		missing("tag", [...new Set([...options.requiredTags, ...options.blockedTags, ...options.activeTags.map((entry) => entry.id), ...options.appliedTags.map((entry) => entry.id)])]);
+		missing("tag", [...new Set([...options.requiredTags, ...options.blockedTags, ...options.interruptingTags, ...options.activeTags.map((entry) => entry.id), ...options.appliedTags.map((entry) => entry.id)])]);
 		missing("resource", [...new Set([...options.requirements.map((entry) => entry.resource), ...options.costs.map((entry) => entry.resource)])]);
 		missing("action", options.interruptibleBy, [request.id]);
 		missing("property", [...new Set(options.costs.map((entry) => entry.cost.multiplierProperty).filter(Boolean))], BUILT_IN_PROPERTY_IDS);
