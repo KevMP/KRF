@@ -455,7 +455,12 @@ end
 
 -- Use N3's already-measured canonical weights. Public membership selection
 -- only walks catalogue metadata; it never measures or encodes values again.
-function PublicationRuntime.GetBaselineWeight(self: Runtime, actor: ActorTypes.Actor, publicOnly: boolean?): number
+function PublicationRuntime.GetBaselineWeight(
+	self: Runtime,
+	actor: ActorTypes.Actor,
+	publicOnly: boolean?,
+	privateDomainId: string?
+): number
 	local attachment = self.attachments[actor]
 
 	if attachment == nil then
@@ -469,7 +474,7 @@ function PublicationRuntime.GetBaselineWeight(self: Runtime, actor: ActorTypes.A
 	local bytes = 4
 
 	for _, domain in self.domains do
-		if domain.audience == "All" then
+		if domain.audience == "All" or domain.id == privateDomainId then
 			bytes += 4 + attachment.captures[domain.id].encodedSizeBytes
 		end
 	end
@@ -484,7 +489,8 @@ end
 function PublicationRuntime.CaptureBaseline(
 	self: Runtime,
 	actor: ActorTypes.Actor,
-	publicOnly: boolean?
+	publicOnly: boolean?,
+	privateDomainId: string?
 ): Types.PublicationBaseline?
 	local attachment: Attachment? = self.attachments[actor]
 
@@ -497,7 +503,7 @@ function PublicationRuntime.CaptureBaseline(
 	-- Audience membership is cheap metadata selection at the locked anchor
 	-- boundary. Hidden values must never enter retained public ownership.
 	for _, domain in self.domains do
-		if not publicOnly or domain.audience == "All" then
+		if not publicOnly or domain.audience == "All" or domain.id == privateDomainId then
 			domains[domain.id] = table.freeze({ value = attachment.captures[domain.id].value })
 		end
 	end

@@ -39,6 +39,9 @@ it("authors player intent without server actuators, binds the root and invalidat
 		ResolveOwner = function()
 			return player
 		end,
+		ResolveCharacterOwner = function()
+			return player
+		end,
 		Assign = function() end,
 		Observe = function(callback)
 			association = callback
@@ -70,7 +73,7 @@ it("authors player intent without server actuators, binds the root and invalidat
 	local replacement: Part = Instance.new("Part")
 	replacement.Parent = model
 	model.PrimaryPart = replacement
-	expect((runtime.physical:Resolve())).toBe(root)
+	expect((runtime.physical:Resolve(nil, true))).toBe(root)
 	usable = false
 	runtime.intent:Refresh()
 	expect(runtime.intent:Snapshot().ready).toBe(false)
@@ -122,6 +125,9 @@ it("installs the validated player root before reentrant publication and leaves f
 
 	local runtime = Execution.new(actor, {
 		ResolveOwner = function()
+			return player
+		end,
+		ResolveCharacterOwner = function()
 			return player
 		end,
 		Assign = function() end,
@@ -178,6 +184,9 @@ it("recovers idle anchored readiness, rejects unavailable roots, and rejects mal
 
 	local runtime = Execution.new(actor, {
 		ResolveOwner = function()
+			return player
+		end,
+		ResolveCharacterOwner = function()
 			return player
 		end,
 		Assign = function() end,
@@ -242,6 +251,9 @@ it("disconnects readiness polling when association identity is exhausted", funct
 		ResolveOwner = function()
 			return { UserId = ownerId } :: any
 		end,
+		ResolveCharacterOwner = function()
+			return { UserId = ownerId } :: any
+		end,
 		Assign = function() end,
 		IsReady = function()
 			return false
@@ -272,6 +284,101 @@ it("disconnects readiness polling when association identity is exhausted", funct
 	runtime.lastStep = 0
 	runtime:Step()
 	expect(runtime.step).toBeNil()
+	runtime:Destroy()
+	model:Destroy()
+end)
+
+it("runs server-owned NPC motion locally, routes client-owned motion, and drops work when the owner changes", function()
+	local model: Model = Instance.new("Model")
+
+	local root: Part = Instance.new("Part")
+	root.Parent = model
+	model.PrimaryPart = root
+	model.Parent = workspace
+	root:SetNetworkOwner(nil)
+
+	local player: Player? = nil
+	local assignments: number = 0
+
+	local actor: ActorTypes.Actor = {
+		model = model,
+		GetId = function()
+			return "npc"
+		end,
+		GetController = function()
+			return {
+				_getActiveReplicationState = function()
+					return { { actionId = "Dash", sequenceId = 7 } }
+				end,
+			}
+		end,
+	} :: any
+
+	local runtime: Execution.Runtime = Execution.new(actor, {
+		ResolveOwner = function()
+			return player
+		end,
+		ResolveCharacterOwner = function()
+			return nil
+		end,
+		Assign = function()
+			assignments += 1
+		end,
+		IsReady = function()
+			return true
+		end,
+		Observe = function()
+			return function() end
+		end,
+	})
+
+	expect((runtime:ApplyImpulse(Vector3.xAxis * root.AssemblyMass * 5))).toBe(true)
+	local serverMotion = assert(runtime:Create("Velocity", { velocity = Vector3.xAxis, maxForce = 100 }))
+	expect(#root:GetChildren()).toBe(2)
+	expect(#runtime.intent:Snapshot().active).toBe(0)
+	player = { UserId = 42 } :: any
+	runtime.lastStep = 0
+	runtime:Step()
+	expect(#root:GetChildren()).toBe(0)
+	expect((serverMotion:Update({ velocity = Vector3.zero }))).toBe(false)
+
+	local before: Vector3 = root.AssemblyLinearVelocity
+	expect((runtime:ApplyImpulse(Vector3.xAxis * root.AssemblyMass * 10))).toBe(true)
+	local clientMotion = assert(runtime:Create("Velocity", { velocity = Vector3.xAxis * 10, maxForce = 100 }))
+	expect(root.AssemblyLinearVelocity).toBe(before)
+	expect(#root:GetChildren()).toBe(0)
+	expect(root:GetAttribute("KRF_MotionActor")).toBe("npc")
+	local state = runtime.intent:Snapshot()
+	expect(state.ownerId).toBe(42)
+	expect(#state.active).toBe(1)
+	expect(#state.impulses).toBe(1)
+	expect(state.impulses[1].prediction).toBeNil()
+
+	local metadata: Types.MotionPredictionOptions =
+		{ prediction = { actor = actor, actionId = "Dash", sequenceId = 7 } }
+
+	local accepted, reason = runtime:ApplyImpulse(Vector3.zero, metadata)
+	expect(accepted).toBe(false)
+	expect(reason).toBe("MotionPredictionOriginInvalid")
+	expect((runtime:Create("Velocity", { velocity = Vector3.zero, maxForce = 100 }, metadata))).toBeNil()
+
+	player = { UserId = 43 } :: any
+	runtime.lastStep = 0
+	runtime:Step()
+	local transferred = runtime.intent:Snapshot()
+	expect(transferred.epoch).toBe(state.epoch + 1)
+	expect(transferred.ownerId).toBe(43)
+	expect(#transferred.active).toBe(0)
+	expect(#transferred.impulses).toBe(0)
+	expect((clientMotion:Update({ velocity = Vector3.zero }))).toBe(false)
+	assert(runtime:Create("Velocity", { velocity = Vector3.xAxis, maxForce = 100 }))
+	player = nil
+	runtime.lastStep = 0
+	runtime:Step()
+	expect(runtime.intent:Snapshot().ownerId).toBe(0)
+	expect(#runtime.intent:Snapshot().active).toBe(0)
+	expect(root:GetAttribute("KRF_MotionActor")).toBeNil()
+	expect(assignments).toBe(0)
 	runtime:Destroy()
 	model:Destroy()
 end)

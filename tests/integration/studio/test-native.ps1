@@ -9,6 +9,7 @@ $repository = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).P
 . "$PSScriptRoot\Studio.ps1"
 
 $suites = @{
+    'movement-npc' = @{ Project = 'movement-npc'; TestName = 'KRFNPCMovement'; Place = 'NPCMovement' }
     movement = @{ Project = 'movement'; TestName = 'KRFMovement'; Place = 'Movement' }
     i1 = @{ Project = 'i1-input'; TestName = 'KRFI1Input'; Place = 'Input' }
     i2 = @{ Project = 'i2-input-gestures'; TestName = 'KRFI2InputGestures'; Place = 'InputGestures' }

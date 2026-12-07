@@ -11,6 +11,7 @@ local Ownership = require(script.Parent.MovementOwnership)
 
 export type ExecutionPlatform = {
 	ResolveOwner: () -> Player?,
+	ResolveCharacterOwner: typeof(Ownership.ResolveCharacterOwner),
 	Assign: (BasePart, Player) -> (),
 	IsReady: (BasePart, Player) -> boolean,
 	Observe: ((Model) -> ()) -> () -> (),
@@ -31,27 +32,36 @@ type State = {
 	lastStep: number,
 	marked: BasePart?,
 	resolveOwner: () -> Player?,
+	refreshOwnership: () -> (),
 }
 
 export type Runtime = typeof(setmetatable({} :: State, Execution))
 
 function Execution.new(actor: ActorTypes.Actor, platform: ExecutionPlatform?): Runtime
+	local physical: Physics.Runtime = Physics.new(actor.model)
+
 	local native: ExecutionPlatform = platform
 		or {
 			ResolveOwner = function()
-				return Ownership.ResolveOwner(actor)
+				return Ownership.ResolveOwner(actor, nil, physical.root)
 			end,
+			ResolveCharacterOwner = Ownership.ResolveCharacterOwner,
 			Assign = Ownership.Assign,
 			IsReady = Ownership.IsReady,
 			Observe = Ownership.Observe,
 		}
 
 	local resolveOwner = native.ResolveOwner
-	local physical: Physics.Runtime = Physics.new(actor.model, nil, resolveOwner() ~= nil)
+
+	physical.allowRecovery = resolveOwner() ~= nil
+
+	physical.canExecute = function(root: BasePart): boolean
+		return (if platform then resolveOwner() else Ownership.ResolveOwner(actor, nil, root)) == nil
+	end
 
 	local function ready(): boolean
 		local player: Player? = resolveOwner()
-		local root: BasePart? = physical:Resolve()
+		local root: BasePart? = physical:Resolve(nil, true)
 
 		if not player or not root then
 			return false
@@ -71,6 +81,10 @@ function Execution.new(actor: ActorTypes.Actor, platform: ExecutionPlatform?): R
 		end,
 		Ready = ready,
 		ValidateActivation = function(actionId: string, sequenceId: number): boolean
+			if native.ResolveCharacterOwner(actor) == nil then
+				return false
+			end
+
 			local controller = actor:GetController("ActionController") :: ActionTypes.InternalActionController?
 
 			if controller then
@@ -85,31 +99,19 @@ function Execution.new(actor: ActorTypes.Actor, platform: ExecutionPlatform?): R
 		end,
 	})
 
-	local self: Runtime = setmetatable({
-		actor = actor,
-		physical = physical,
-		intent = intent,
-		destroyed = false,
-		disconnect = function() end,
-		connections = {},
-		partConnections = {},
-		step = nil,
-		lastStep = 0,
-		marked = nil,
-		resolveOwner = resolveOwner,
-	}, Execution)
+	local self: Runtime
 
-	local function assign(): ()
+	local function refreshOwnership(): ()
 		if self.destroyed then
 			return
 		end
 
 		local player: Player? = resolveOwner()
-		local root: BasePart? = physical:Resolve()
+		local root: BasePart? = physical:Resolve(nil, true)
 
 		physical.allowRecovery = player ~= nil
 
-		if self.marked and self.marked ~= root then
+		if self.marked and (self.marked ~= root or not player) then
 			self.marked:SetAttribute("KRF_MotionActor", nil)
 			self.marked = nil
 		end
@@ -117,8 +119,6 @@ function Execution.new(actor: ActorTypes.Actor, platform: ExecutionPlatform?): R
 		if player and root then
 			root:SetAttribute("KRF_MotionActor", actor:GetId())
 			self.marked = root
-
-			pcall(native.Assign, root, player)
 		end
 
 		if intent.ownerId ~= (if player then player.UserId else 0) then
@@ -130,6 +130,39 @@ function Execution.new(actor: ActorTypes.Actor, platform: ExecutionPlatform?): R
 		if player and not intent.ready then
 			self:Watch()
 		end
+	end
+
+	local state: State = {
+		actor = actor,
+		physical = physical,
+		intent = intent,
+		destroyed = false,
+		disconnect = function() end,
+		connections = {},
+		partConnections = {},
+		step = nil,
+		lastStep = 0,
+		marked = nil,
+		resolveOwner = resolveOwner,
+		refreshOwnership = refreshOwnership,
+	}
+
+	self = setmetatable(state, Execution)
+
+	local function assign(): ()
+		if self.destroyed then
+			return
+		end
+
+		local player: Player? = resolveOwner()
+		local root: BasePart? = physical:Resolve(nil, true)
+
+		-- NPC ownership belongs to the game/engine; only Characters are assigned here.
+		if player and root and native.ResolveCharacterOwner(actor) == player then
+			pcall(native.Assign, root, player)
+		end
+
+		refreshOwnership()
 	end
 
 	self.disconnect = native.Observe(function(model: Model): ()
@@ -216,7 +249,7 @@ function Execution.Step(self: Runtime): ()
 	end
 
 	self.lastStep = os.clock()
-	self.intent:Refresh()
+	self.refreshOwnership()
 
 	if self.intent.destroyed then
 		if self.step then
@@ -229,7 +262,13 @@ function Execution.Step(self: Runtime): ()
 
 	local state = self.intent:Snapshot()
 
-	if #state.active == 0 and #state.impulses == 0 and (state.ready or state.ownerId == 0) and self.step then
+	if
+		#state.active == 0
+		and #state.impulses == 0
+		and next(self.physical.records) == nil
+		and (state.ready or state.ownerId == 0)
+		and self.step
+	then
 		self.step:Disconnect()
 		self.step = nil
 	end
@@ -248,7 +287,7 @@ function Execution.ApplyImpulse(
 		return false, "MotionVectorInvalid"
 	end
 
-	self.intent:Refresh()
+	self.refreshOwnership()
 
 	if not self.resolveOwner() then
 		if metadata ~= nil and (type(metadata) ~= "table" or next(metadata :: any) ~= nil) then
@@ -258,7 +297,7 @@ function Execution.ApplyImpulse(
 		return self.physical:ApplyImpulse(impulse)
 	end
 
-	local root, reason, assembly = self.physical:Resolve()
+	local root, reason, assembly = self.physical:Resolve(nil, true)
 
 	if not root then
 		return false, reason
@@ -292,17 +331,23 @@ function Execution.Create(
 		return nil, configReason
 	end
 
-	self.intent:Refresh()
+	self.refreshOwnership()
 
 	if not self.resolveOwner() then
 		if metadata ~= nil and (type(metadata) ~= "table" or next(metadata :: any) ~= nil) then
 			return nil, "MotionPredictionOriginInvalid"
 		end
 
-		return self.physical:Create(kind, options)
+		local handle, reason = self.physical:Create(kind, options)
+
+		if handle then
+			self:Watch()
+		end
+
+		return handle, reason
 	end
 
-	local root, reason, assembly = self.physical:Resolve()
+	local root, reason, assembly = self.physical:Resolve(nil, true)
 
 	if not root then
 		return nil, reason
@@ -321,6 +366,8 @@ function Execution.Create(
 end
 
 function Execution.GetActiveMotions(self: Runtime): { Shared.MotionSnapshot }
+	self.refreshOwnership()
+
 	if not self.resolveOwner() then
 		return self.physical:GetActiveMotions()
 	end

@@ -10,6 +10,12 @@ local afterEach: any = JestGlobals.afterEach
 local ActorTypes = require(KRF.server.Actor.types)
 local ServerNetworkingTypes = require(KRF.server.Networking.types)
 local TestUtils = require(script.Parent.Parent.Utils.Networking.AwarenessTestUtils)
+local PublicationUtils = require(script.Parent.Parent.Utils.Networking.PublicationTestUtils)
+local DomainUtils = require(script.Parent.Parent.Utils.Replication.ReplicationDomainTestUtils)
+local Publication = require(KRF.server.Networking.PublicationRuntime)
+local Networking = require(KRF.server.Networking.ServerNetworking)
+local Codec = require(KRF.shared.Networking.ActorStreamCodec)
+local Schema = require(KRF.shared.Networking.Schema)
 
 local fixture: TestUtils.Fixture
 local runtime: ServerNetworkingTypes.ActorAwarenessRuntime
@@ -170,4 +176,78 @@ it("subscribes to association changes and disconnects the event on teardown", fu
 	fixture.deliveries = {}
 	TestUtils.associate(fixture, actor, other)
 	expect(fixture.deliveries).toEqual({})
+end)
+
+it("grants only movement to an NPC's physics owner and replaces both private projections on transfer", function()
+	fixture.publication:Destroy()
+
+	local movement: PublicationUtils.DomainFixture = PublicationUtils.createDomain("KRF.Movement", Schema.U8, 1)
+	movement.definition.audience = "Owner"
+
+	fixture.catalog =
+		DomainUtils.prepare({ fixture.publicDomain.definition, fixture.ownerDomain.definition, movement.definition })
+
+	fixture.protocol = assert(Networking.Prepare(fixture.catalog))
+	fixture.publication = Publication.new(fixture.catalog)
+
+	fixture.codec = Codec.Compile(fixture.protocol.runtime, {
+		["Game.Public"] = fixture.catalog.definitionsById["Game.Public"].state,
+		["Game.Private"] = fixture.catalog.definitionsById["Game.Private"].state,
+		["KRF.Movement"] = fixture.catalog.definitionsById["KRF.Movement"].state,
+	})
+
+	owner = { UserId = 42 } :: any
+	other = { UserId = 43 } :: any
+	local currentOwner: number = 42
+	actor = TestUtils.actor(fixture, nil)
+
+	actor.GetController = function(_self: ActorTypes.Actor, key: string): any
+		if key == "MovementController" then
+			return {
+				_getMotionProjection = function()
+					return { ownerId = currentOwner }
+				end,
+			}
+		end
+
+		return nil
+	end
+
+	start()
+	local ownerHandle: number = assert(runtime:GetHandle(owner, actor))
+	local otherHandle: number = assert(runtime:GetHandle(other, actor))
+
+	expect(TestUtils.baseline(fixture, owner, ownerHandle)).toEqual({
+		["Game.Public"] = { value = 10 },
+		["KRF.Movement"] = { value = 1 },
+	})
+
+	expect(TestUtils.baseline(fixture, other, otherHandle)).toEqual({ ["Game.Public"] = { value = 10 } })
+	expect(runtime:GetPlayerForActor(actor)).toBeNil()
+
+	fixture.deliveries = {}
+	movement.value = 2
+	movement.callbacks[actor]()
+	TestUtils.drain(fixture)
+	expect(#TestUtils.kind(fixture, owner, "Commit")).toBe(1)
+	expect(TestUtils.records(fixture, other)).toEqual({})
+
+	fixture.deliveries = {}
+	currentOwner = 43
+	movement.value = 3
+	movement.callbacks[actor]()
+	TestUtils.drain(fixture)
+	expect(TestUtils.baseline(fixture, owner, ownerHandle)).toEqual({ ["Game.Public"] = { value = 10 } })
+
+	expect(TestUtils.baseline(fixture, other, otherHandle)).toEqual({
+		["Game.Public"] = { value = 10 },
+		["KRF.Movement"] = { value = 3 },
+	})
+
+	fixture.deliveries = {}
+	currentOwner = 0
+	movement.value = 4
+	movement.callbacks[actor]()
+	TestUtils.drain(fixture)
+	expect(TestUtils.baseline(fixture, other, otherHandle)).toEqual({ ["Game.Public"] = { value = 10 } })
 end)

@@ -70,3 +70,35 @@ it("assigns only where permitted and fails readiness closed on an unavailable en
 
 	expect(Ownership.IsReady(root, player)).toBe(false)
 end)
+
+it("resolves an NPC's current network owner and ignores departed players and unavailable ownership", function()
+	local actor: ActorTypes.Actor = { model = nil } :: any
+	local player: Player? = { Parent = Players } :: any
+	local available: boolean = true
+
+	local root: BasePart = {
+		GetNetworkOwner = function()
+			if not available then
+				error("Ownership unavailable")
+			end
+
+			return player
+		end,
+	} :: any
+
+	local source: NetworkingTypes.PlayerAssociationSource = {
+		GetPlayerFromCharacter = function()
+			return nil
+		end,
+	} :: any
+
+	expect(Ownership.ResolveOwner(actor, source, root)).toBe(player)
+
+	local mutablePlayer: any = player
+	mutablePlayer.Parent = nil
+	expect(Ownership.ResolveOwner(actor, source, root)).toBeNil()
+	player = nil
+	expect(Ownership.ResolveOwner(actor, source, root)).toBeNil()
+	available = false
+	expect(Ownership.ResolveOwner(actor, source, root)).toBeNil()
+end)

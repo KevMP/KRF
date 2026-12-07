@@ -51,7 +51,7 @@ See [Movement API](./api) for the public surface.
 
 ## Apply knockback
 
-For a hit reaction, issue one world-space impulse from server gameplay code. These examples assume KRF is required, `Server.Init` has succeeded, and `actor` is a registered Actor with a valid motion root. Current player Characters receive owner-client intent. NPC impulses require server-owned assemblies; an NPC assigned to a client returns `MotionImpulseRequiresServerOwnership`. See the [execution boundary](./api#execution-boundary) before using impulses on player Characters or NPCs with automatic client ownership.
+For a hit reaction, issue one world-space impulse from server gameplay code. These examples assume KRF is required, `Server.Init` has succeeded, and `actor` is a registered Actor with a valid motion root. Current player Characters receive owner-client intent. NPC motion follows the selected root's network owner: the server runs it when `GetNetworkOwner()` is `nil`, and an owning client runs it otherwise. Use the same server API in both cases; see the [execution boundary](./api#execution-boundary) for readiness and delivery limits.
 
 ```lua
 local movement = actor:GetController("MovementController") :: KRF.MovementController
@@ -66,6 +66,14 @@ movement:ApplyImpulse(root.AssemblyMass * desiredVelocityChange)
 The mass multiplication is the game's choice. `ApplyImpulse` takes raw impulse, so the same value gives heavier assemblies a smaller velocity change. It creates nothing to release and leaves sustained motion active. A strong position hold may resist the resulting displacement.
 
 When gameplay needs to react to a failed operation, read its returned success flag or handle and reason. See [failure reasons](./api#failure-reasons); the Action example below handles failure at activation.
+
+## Follow NPC network ownership
+
+If your game gives an enemy's assembly to the player it is fighting, keep calling the enemy's server MovementController. KRF uses that network owner for `ApplyImpulse`, `TargetVelocity`, `ApplyForce` and `HoldPosition`; the client must initialize KRF normally. Roblox replicates the resulting physical motion to the server and other clients.
+
+KRF follows NPC ownership set by the game or Roblox. When the owner changes or leaves, active motion handles and pending impulses are retired. Create a new operation if the enemy should keep moving under the new owner. Transferring ownership does not replay an old impulse or restore an old handle.
+
+NPC motion does not need prediction metadata. Automatic prediction and direct `ClientMovementRuntime` calls remain limited to the local player's current Character. Giving a client physics ownership does not grant it Action permission or access to other private domains.
 
 ## Steer sustained motion
 
@@ -98,7 +106,7 @@ Tune force caps for the assembly mass, gravity and the desired acceleration. Con
 
 ## Hold an attacker and victim separately
 
-An up-tilt can launch a victim and then hold both Actors at independent absolute world positions. The game decides hit validity, timing and those points. For an NPC victim, its impulse requires a server-owned assembly; a player victim executes on its owning client. With `attacker` and `victim` registered, and `attackerPoint` and `victimPoint` chosen world-space `Vector3` values:
+An up-tilt can launch a victim and then hold both Actors at independent absolute world positions. The game decides hit validity, timing and those points. An NPC victim executes on its current network owner, or on the server when unowned; a player victim executes on its owning client. With `attacker` and `victim` registered, and `attackerPoint` and `victimPoint` chosen world-space `Vector3` values:
 
 ```lua
 local attackerMovement = attacker:GetController("MovementController") :: KRF.MovementController
@@ -268,4 +276,4 @@ assert(hold:Update({ position = nextVictimPoint }))
 hold:Release()
 ```
 
-The victim owner receives that intent without a prediction catalog or Presentation. NPC victims execute on the server. See the [execution and reconciliation contracts](./api#execution-boundary) for the 0.35-second impulse freshness window, bounded correlation, Unknown outcomes and ownership recovery limits.
+The victim owner receives that intent without a prediction catalog or Presentation. Client-owned NPC victims use the same delivery path; server-owned NPC victims execute directly on the server. See the [execution and reconciliation contracts](./api#execution-boundary) for the 0.35-second impulse freshness window, bounded correlation, Unknown outcomes and ownership recovery limits.

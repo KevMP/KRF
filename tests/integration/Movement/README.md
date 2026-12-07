@@ -30,7 +30,7 @@ loading; the earlier R15 checks exercise normal locomotion.
 Server-authored velocity, force, position and impulses must execute on the owner
 client. The server must have no KRF player constraints. The fixture checks actual
 server network ownership, deliberately transfers it away and back, verifies local
-suspension and recovery of current sustained intent, and checks teardown. NPC
+suspension and recovery of current sustained intent, and checks teardown. Server-owned NPC
 operations retain server execution. The test control RemoteEvent requests
 observations and test Actions; production motion travels through ordinary KRF
 Networking, never through that test channel.
@@ -49,3 +49,21 @@ reconciliation.
 
 Run this suite separately from `test:unit`: both runners use Studio plugins, and
 simultaneous runs can attach the unit runner to the native fixture's place.
+
+## Check client-owned NPC motion
+
+Run only the NPC ownership fixture with:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/integration/studio/test-native.ps1 -Suite movement-npc
+```
+
+The fixture starts the normal server and two clients, then moves an NPC through
+server ownership, each client owner and back to the server. It checks impulse and
+target-velocity replication to the server and observer, owner-only local actuators,
+private movement domain membership, isolation from unrelated Owner domains,
+dropped work on transfer and native teardown. The test RemoteEvent only requests
+observations; motion uses the production KRF consumer and transport. Logs remain
+under `build/movement-npc-native/`.
+
+Run native fixtures separately from each other and from the unit runner.

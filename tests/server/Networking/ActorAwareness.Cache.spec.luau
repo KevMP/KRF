@@ -11,7 +11,7 @@ local ActorTypes = require(KRF.server.Actor.types)
 local ServerNetworkingTypes = require(KRF.server.Networking.types)
 local TestUtils = require(script.Parent.Parent.Utils.Networking.AwarenessTestUtils)
 
-type CachedBaseline = { sequence: number, public: { body: buffer }?, owner: { body: buffer }? }
+type CachedBaseline = { sequence: number, projections: { [string]: { body: buffer } } }
 
 local fixture: TestUtils.Fixture
 
@@ -41,10 +41,14 @@ for _, ownerOnly: boolean in { false, true } do
 			local reusable: { [ActorTypes.Actor]: CachedBaseline } = (runtime :: any).projections.baselines
 			local initial: CachedBaseline = reusable[actor]
 			local other: CachedBaseline = reusable[unaffected]
-			assert(initial.public ~= nil and initial.owner ~= nil, "Expected cached public and Owner projections")
+
+			local publicProjection: { body: buffer }? = initial.projections.public
+			local ownerProjection: { body: buffer }? = initial.projections.owner
+			assert(publicProjection ~= nil and ownerProjection ~= nil, "Expected cached public and Owner projections")
+
 			runtime:Step(512, 4)
-			local publicBytes: string = buffer.tostring(initial.public.body)
-			local ownerBytes: string = buffer.tostring(initial.owner.body)
+			local publicBytes: string = buffer.tostring(publicProjection.body)
+			local ownerBytes: string = buffer.tostring(ownerProjection.body)
 			expect(#TestUtils.kind(fixture, owner, "BaselineBegin")).toBe(2)
 			expect(TestUtils.kind(fixture, owner, "BaselineEnd")).toEqual({})
 
@@ -53,8 +57,8 @@ for _, ownerOnly: boolean in { false, true } do
 			domain.callbacks[actor]()
 			expect(reusable[actor]).toBeNil()
 			expect(reusable[unaffected]).toBe(other)
-			expect(buffer.tostring(initial.public.body)).toBe(publicBytes)
-			expect(buffer.tostring(initial.owner.body)).toBe(ownerBytes)
+			expect(buffer.tostring(publicProjection.body)).toBe(publicBytes)
+			expect(buffer.tostring(ownerProjection.body)).toBe(ownerBytes)
 			local late: Player = TestUtils.player(fixture)
 			TestUtils.ready(fixture, late)
 			expect(reusable[actor].sequence > initial.sequence).toBe(true)

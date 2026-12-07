@@ -3,6 +3,7 @@ local RunService = game:GetService("RunService")
 local MovementTypes = require(script.Parent.Parent.types)
 local MotionConfig = require(script.Parent.MotionConfig)
 local MotionActuator = require(script.Parent.MotionActuator)
+local MotionRoot = require(script.Parent.MotionRoot)
 
 type Record = { id: number, config: MotionConfig.Config, actuator: MotionActuator.Actuator }
 
@@ -69,7 +70,11 @@ function MotionRuntime.Clear(self: Runtime): ()
 	end
 end
 
-function MotionRuntime.Resolve(self: Runtime, candidateRoot: BasePart?): (BasePart?, string?, BasePart?)
+function MotionRuntime.Resolve(
+	self: Runtime,
+	candidateRoot: BasePart?,
+	inspectOnly: boolean?
+): (BasePart?, string?, BasePart?)
 	if self.destroyed then
 		return nil, "MovementControllerDestroyed", nil
 	end
@@ -100,22 +105,11 @@ function MotionRuntime.Resolve(self: Runtime, candidateRoot: BasePart?): (BasePa
 	if root == nil and model ~= nil and self.selectRoot then
 		root = self.selectRoot(model)
 	elseif root == nil and model ~= nil then
-		if model:FindFirstChildOfClass("Humanoid") ~= nil then
-			local candidate: Instance? = nil
+		local reason: string?
+		root, reason = MotionRoot.Select(model)
 
-			for _, child: Instance in model:GetChildren() do
-				if child.Name == "HumanoidRootPart" then
-					if candidate ~= nil then
-						return nil, "MotionRootAmbiguous", nil
-					end
-
-					candidate = child
-				end
-			end
-
-			root = if candidate and candidate:IsA("BasePart") then candidate else nil
-		else
-			root = model.PrimaryPart
+		if not root then
+			return nil, reason, nil
 		end
 	end
 
@@ -123,7 +117,8 @@ function MotionRuntime.Resolve(self: Runtime, candidateRoot: BasePart?): (BasePa
 		return nil, "MotionRootMissing", nil
 	end
 
-	if self.canExecute and not self.canExecute(root) then
+	-- Server intent inspects the client assembly without authorizing server actuation.
+	if not inspectOnly and self.canExecute and not self.canExecute(root) then
 		self:Clear()
 
 		return nil, "MotionOwnershipUnavailable", nil
