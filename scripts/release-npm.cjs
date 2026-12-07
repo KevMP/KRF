@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
-const { ReleaseError, REPO_ROOT, parseOptions, run, runChecked, setOutput, writeSummary } = require("./release/cli.cjs");
+const { ReleaseError, REPO_ROOT, parseOptions, run, runChecked, requireSuccessfulCI, setOutput, writeSummary } = require("./release/cli.cjs");
 const { checkNpmVersion, checkReleaseVersions, classifyRegistryLookup, decidePublish } = require("./release/npm.cjs");
 
 const TOOLING = "@kevmp/krf-tools";
@@ -48,8 +48,7 @@ async function preflight() {
 		throw new ReleaseError(`${commit} is not on main. Run the npm release from main.`);
 	}
 
-	const passed = JSON.parse(runChecked("gh", ["run", "list", "--workflow", "ci.yml", "--commit", commit, "--status", "success", "--json", "databaseId"]));
-	if (passed.length === 0) throw new ReleaseError(`CI has not passed for ${commit}. Wait for it, then run the npm release again.`);
+	requireSuccessfulCI(commit);
 
 	const { KRF_RUNTIME } = await import(pathToFileURL(path.join(REPO_ROOT, "packages", PACKAGE_DIRECTORIES[TOOLING], "src", "compatibility.js")).href);
 	if (run("gh", ["release", "view", `v${KRF_RUNTIME.version}`]).exitCode !== 0) {
