@@ -22,6 +22,21 @@ function runChecked(command, args, options = {}) {
 	return result.stdout;
 }
 
+// Query by commit and inspect the returned conclusion. GitHub's server-side
+// success filter can omit a run that the unfiltered commit query already returns.
+function requireSuccessfulCI(commit, execute = runChecked) {
+	const runs = JSON.parse(execute("gh", [
+		"run", "list", "--workflow", "ci.yml", "--commit", commit, "--limit", "100",
+		"--json", "databaseId,headSha,status,conclusion",
+	]));
+	const passed = runs.find((candidate) => candidate.headSha === commit
+		&& candidate.status === "completed" && candidate.conclusion === "success");
+	if (passed === undefined) {
+		throw new ReleaseError(`CI has not passed for ${commit}. Wait for it, then run the release again.`);
+	}
+	return passed.databaseId;
+}
+
 function parseOptions(args) {
 	const options = {};
 	for (let index = 0; index < args.length; index += 1) {
@@ -45,4 +60,4 @@ function writeSummary(markdown) {
 	console.log(markdown);
 }
 
-module.exports = { REPO_ROOT, ReleaseError, run, runChecked, parseOptions, setOutput, writeSummary };
+module.exports = { REPO_ROOT, ReleaseError, run, runChecked, requireSuccessfulCI, parseOptions, setOutput, writeSummary };

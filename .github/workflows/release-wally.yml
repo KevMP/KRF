@@ -108,12 +108,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          commit="$(git rev-parse HEAD)"
-          passed="$(gh run list --workflow ci.yml --commit "$commit" --status success --json databaseId --jq 'length')"
-          if [ "$passed" = "0" ]; then
-            echo "::error::CI has not passed for $commit. Wait for it, then rerun this workflow."
-            exit 1
-          fi
+          node -e 'require("./scripts/release/cli.cjs").requireSuccessfulCI(process.argv[1])' "$(git rev-parse HEAD)"
 
       - name: Validate tagged source
         run: |

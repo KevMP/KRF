@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
+const { requireSuccessfulCI } = require("./cli.cjs");
 const { parseReleaseTag, readPackageManifest, checkTagMatchesManifest, compareVersions, decideRelease } = require("./manifest.cjs");
 const { nextVersion, applyVersionBump, releasePullRequest } = require("./bump.cjs");
 const { validatePackageListing, checkArchiveSize, hashTree, compareTrees, MAX_ARCHIVE_BYTES } = require("./archive.cjs");
@@ -363,4 +364,32 @@ test("reports no release before the first tag or publication", () => {
 	const summary = renderReleaseStatus(status, "0.1.0");
 	assert.match(summary, /\| Latest release tag \| None \|/);
 	assert.match(summary, /\| Registry versions \| No published versions \|/);
+});
+
+
+test("release CI lookup finds a completed successful run when GitHub's success filter omits it", () => {
+	const commit = "release-commit";
+	const execute = (_command, args) => {
+		if (args.includes("--status")) return "[]";
+		return JSON.stringify([
+			{ databaseId: 1, headSha: commit, status: "in_progress", conclusion: null },
+			{ databaseId: 2, headSha: commit, status: "completed", conclusion: "success" },
+		]);
+	};
+	assert.equal(requireSuccessfulCI(commit, execute), 2);
+});
+
+test("release CI lookup rejects unfinished, failed, missing and other-commit success", () => {
+	for (const runs of [
+		[],
+		[{ headSha: "release-commit", status: "in_progress", conclusion: null }],
+		[{ headSha: "release-commit", status: "completed", conclusion: "failure" }],
+		[{ headSha: "other-commit", status: "completed", conclusion: "success" }],
+	]) {
+		assert.throws(() => requireSuccessfulCI("release-commit", () => JSON.stringify(runs)), /CI has not passed for release-commit/);
+	}
+});
+
+test("release CI lookup preserves a failed GitHub query instead of treating it as success", () => {
+	assert.throws(() => requireSuccessfulCI("release-commit", () => { throw new Error("GitHub unavailable"); }), /GitHub unavailable/);
 });
