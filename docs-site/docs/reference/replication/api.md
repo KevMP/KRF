@@ -69,6 +69,8 @@ For one published Actor update, all affected state and indexes are installed bef
 | Recovery | Replaces current truth and may discard obsolete occurrence history |
 | Terminal stream failure | Retires domain truth and makes the affected client ActorView unavailable |
 
+The built-in `KRF.Movement` domain additionally reaches an NPC's current network owner. Other Owner domains still require the Character association above. NPC ownership changes replace the old and new recipients' movement membership; see [Movement execution](../movement/api#execution-boundary).
+
 Streams and counters are framework-owned. Games do not set wire IDs, revisions, transport objects or flush budgets in definitions. Oversized baselines and terminal send failures cannot be repaired by assuming every server occurrence will eventually replay.
 
 ## Runtime capture failures

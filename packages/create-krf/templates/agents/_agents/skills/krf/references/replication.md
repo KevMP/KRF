@@ -36,7 +36,9 @@ The generator defaults `--audience` to `Owner`. Pass `--audience All` for state 
 | Audience | Who receives it |
 | --- | --- |
 | `All` | Every client |
-| `Owner` | Only the Player whose current Character is the Actor's Model. An NPC has no owner, so nobody receives it |
+| `Owner` | Only the Player whose current Character is the Actor's Model. An NPC has no Character association, so nobody receives its game-authored Owner domains |
+
+The built-in `KRF.Movement` domain also reaches an NPC's current network owner. This exception lets that client execute motion; it does not grant other Owner domains, Action control or prediction permission. See [movement.md](movement.md).
 
 `snapshot` doesn't know who receives it, so one domain can't show different values to different players. When part of the state is public and part is private, such as an equipped weapon everyone sees and a bag only the owner sees, write two domains.
 

@@ -75,7 +75,9 @@ Invalid state or event data rejects publication and leaves clients at the last v
 
 ## Choose the audience
 
-`All` is the default: every ready client aware of the Actor can receive the domain. `Owner` restricts values and events to the Player whose current Character is the Actor's registered Model. A non-Character NPC has no Owner recipient. Custom Action control permission does not change this replication audience.
+`All` is the default: every ready client aware of the Actor can receive the domain. `Owner` restricts values and events to the Player whose current Character is the Actor's registered Model. A non-Character NPC has no recipient for game-authored Owner domains. Custom Action control permission does not change this replication audience.
+
+The built-in `KRF.Movement` domain also reaches the current network owner of an NPC so that client can execute motion. This exception grants no access to other Owner domains or Action control. See [Movement execution](../movement/api#execution-boundary).
 
 When that Character association changes, KRF replaces the affected clients' baselines so they gain or lose the Owner domains. A domain's audience is fixed by its definition; the Actor's current owner can change.
 
