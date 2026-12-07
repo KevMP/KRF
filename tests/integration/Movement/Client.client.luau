@@ -82,7 +82,23 @@ local function countConstraints(root: BasePart): number
 	return count
 end
 
-control.OnClientEvent:Connect(function(token: number, mode: string?, rtt: number?)
+control.OnClientEvent:Connect(function(token: number, mode: string?, rtt: number?, npc: Model?)
+	if mode == "NPC" and npc then
+		local npcRoot: BasePart? = npc.PrimaryPart
+
+		if npcRoot then
+			local view: KRF.ActorView? = KRF.ActorViewRegistry.GetActorViewByModel(npc)
+
+			control:FireServer(token, npcRoot.Position, npcRoot.AssemblyLinearVelocity, countConstraints(npcRoot), {
+				visible = view ~= nil,
+				movement = view ~= nil and view:GetDomain("KRF.Movement") ~= nil,
+				private = view ~= nil and view:GetDomain("Game.Private") ~= nil,
+			})
+		end
+
+		return
+	end
+
 	local character: Model? = player.Character
 	local root: BasePart? = if character then character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 

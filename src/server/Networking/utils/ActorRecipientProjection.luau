@@ -10,12 +10,13 @@ export type Projection = {
 	retainedBytes: number,
 	canonical: Types.PublicationBaseline?,
 	isOwner: boolean,
+	privateDomainId: string?,
 	domains: { [string]: SharedNetworkingTypes.ActorDomainTruth },
 	body: buffer?,
 	reason: string?,
 }
 
-type BaselineCache = { sequence: number, public: Projection?, owner: Projection? }
+type BaselineCache = { sequence: number, projections: { [string]: Projection } }
 
 local ActorRecipientProjection = {}
 ActorRecipientProjection.__index = ActorRecipientProjection
@@ -42,9 +43,10 @@ end
 function ActorRecipientProjection.Anchor(
 	self: Runtime,
 	actor: ActorTypes.Actor,
-	isOwner: boolean
+	isOwner: boolean,
+	privateDomainId: string?
 ): (number?, Projection?, string?)
-	local captured: Types.PublicationBaseline? = self.publication:CaptureBaseline(actor, not isOwner)
+	local captured: Types.PublicationBaseline? = self.publication:CaptureBaseline(actor, not isOwner, privateDomainId)
 
 	if captured == nil then
 		return nil, nil, "ActorBaselineMissing"
@@ -53,16 +55,17 @@ function ActorRecipientProjection.Anchor(
 	local cache: BaselineCache? = self.baselines[actor]
 
 	if cache == nil or cache.sequence ~= captured.sequence then
-		local created: BaselineCache = { sequence = captured.sequence, public = nil, owner = nil }
+		local created: BaselineCache = { sequence = captured.sequence, projections = {} }
 		cache = created
 		self.baselines[actor] = cache
 	end
 
 	assert(cache ~= nil, "Expected canonical baseline cache")
-	local projected: Projection? = if isOwner then cache.owner else cache.public
+	local key: string = if isOwner then "owner" else privateDomainId or "public"
+	local projected: Projection? = cache.projections[key]
 
 	if projected == nil then
-		local encodedSizeBytes = self.publication:GetBaselineWeight(actor, not isOwner)
+		local encodedSizeBytes = self.publication:GetBaselineWeight(actor, not isOwner, privateDomainId)
 
 		-- Reserve canonical retained weight plus the largest possible recipient
 		-- body before retaining either. This one charge survives materialization.
@@ -72,6 +75,7 @@ function ActorRecipientProjection.Anchor(
 			retainedBytes = encodedSizeBytes * 2,
 			canonical = captured,
 			isOwner = isOwner,
+			privateDomainId = privateDomainId,
 			domains = captured.domains,
 			body = nil,
 			reason = nil,
@@ -79,11 +83,7 @@ function ActorRecipientProjection.Anchor(
 
 		projected = created
 
-		if isOwner then
-			cache.owner = projected
-		else
-			cache.public = projected
-		end
+		cache.projections[key] = projected
 	end
 
 	return captured.sequence, projected, nil
@@ -102,7 +102,10 @@ function ActorRecipientProjection.Project(
 		for id: string, truth: Types.PublicationDomainTruth in captured.domains do
 			local definition: ReplicationTypes.LoadedReplicationDomainDefinition? = self.catalog.definitionsById[id]
 
-			if definition ~= nil and (definition.audience == "All" or projected.isOwner) then
+			if
+				definition ~= nil
+				and (definition.audience == "All" or projected.isOwner or id == projected.privateDomainId)
+			then
 				domains[id] = truth
 			end
 		end
@@ -137,22 +140,21 @@ function ActorRecipientProjection.Discard(self: Runtime, actor: ActorTypes.Actor
 		return
 	end
 
-	if cache.public == projection then
-		cache.public = nil
+	for key, existing in cache.projections do
+		if existing == projection then
+			cache.projections[key] = nil
+		end
 	end
 
-	if cache.owner == projection then
-		cache.owner = nil
-	end
-
-	if cache.public == nil and cache.owner == nil then
+	if next(cache.projections) == nil then
 		self.baselines[actor] = nil
 	end
 end
 
-function ActorRecipientProjection.PublicCommit(
+function ActorRecipientProjection.FilterCommit(
 	self: Runtime,
-	commit: Types.PublicationCommit
+	commit: Types.PublicationCommit,
+	privateDomainId: string?
 ): Types.PublicationFilteredCommit
 	local cached: BaselineCache? = self.baselines[commit.actor]
 
@@ -165,13 +167,13 @@ function ActorRecipientProjection.PublicCommit(
 	local publicEvents: { Types.PublicationEvent } = {}
 
 	for _, patch: Types.PublicationDomainPatch in commit.patches do
-		if self.catalog.definitionsById[patch.domainId].audience == "All" then
+		if self.catalog.definitionsById[patch.domainId].audience == "All" or patch.domainId == privateDomainId then
 			table.insert(publicPatches, patch)
 		end
 	end
 
 	for _, event: Types.PublicationEvent in commit.events do
-		if self.catalog.definitionsById[event.domainId].audience == "All" then
+		if self.catalog.definitionsById[event.domainId].audience == "All" or event.domainId == privateDomainId then
 			table.insert(publicEvents, event)
 		end
 	end

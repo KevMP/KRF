@@ -303,9 +303,19 @@ export type PublicationRuntime = {
 	AttachActor: (self: PublicationRuntime, actor: ActorTypes.Actor) -> (boolean, string?),
 	DetachActor: (self: PublicationRuntime, actor: ActorTypes.Actor) -> (),
 	GetActorSequence: (self: PublicationRuntime, actor: ActorTypes.Actor) -> number,
-	GetBaselineWeight: (self: PublicationRuntime, actor: ActorTypes.Actor, publicOnly: boolean?) -> number,
+	GetBaselineWeight: (
+		self: PublicationRuntime,
+		actor: ActorTypes.Actor,
+		publicOnly: boolean?,
+		privateDomainId: string?
+	) -> number,
 	GetAttachedActors: (self: PublicationRuntime) -> { ActorTypes.Actor },
-	CaptureBaseline: (self: PublicationRuntime, actor: ActorTypes.Actor, publicOnly: boolean?) -> PublicationBaseline?,
+	CaptureBaseline: (
+		self: PublicationRuntime,
+		actor: ActorTypes.Actor,
+		publicOnly: boolean?,
+		privateDomainId: string?
+	) -> PublicationBaseline?,
 	ObserveCommits: (self: PublicationRuntime, observer: (commit: PublicationCommit) -> ()) -> () -> (),
 	WithActorCommit: (self: PublicationRuntime, actor: ActorTypes.Actor, callback: () -> ()) -> (),
 	Destroy: (self: PublicationRuntime) -> (),

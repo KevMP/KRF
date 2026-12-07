@@ -13,6 +13,7 @@ local Signal = require(KRF.shared.Signal.SignalModule)
 local Projection = require(KRF.shared.Movement.utils.MotionProjection)
 local Installation = require(KRF.client.Movement.utils.MovementInstallation)
 local Runtime = require(KRF.client.Movement.ClientMovementRuntime)
+local Actuator = require(KRF.shared.Movement.utils.MotionActuator)
 local ActionTypes = require(KRF.client.Action.types)
 local PayloadCodec = require(KRF.shared.ActionRequest.utils.ActionPayloadCodec)
 local PredictionUtils = require(script.Parent.Utils.PresentationPredictionTestUtils)
@@ -453,3 +454,56 @@ it("ignores prediction admissions for foreign Actors and contains producer inval
 	expect(#test.root:GetChildren()).toBe(0)
 	expect(Actors.IsCurrent(test.owner.view)).toBe(false)
 end)
+
+it(
+	"executes authoritative NPC motion only for its projected owner and never replays an impulse after transfer",
+	function()
+		local test = fixture()
+		test.player.Character = nil
+		table.insert(stops, Installation.Install({}, nil, nil, test.player))
+		local impulses: number = 0
+		local original = Actuator.ApplyImpulse
+
+		Actuator.ApplyImpulse = function(root: BasePart, impulse: Vector3): (boolean, string?)
+			expect(root).toBe(test.root)
+			expect(impulse).toBe(Vector3.xAxis)
+			impulses += 1
+
+			return true, nil
+		end
+
+		table.insert(stops, function()
+			Actuator.ApplyImpulse = original
+		end)
+
+		local now: number = workspace:GetServerTimeNow()
+
+		local velocity: Shared.MotionOperation = {
+			id = 1,
+			revision = 1,
+			createdAt = now,
+			spec = { kind = "Velocity", velocity = Vector3.xAxis * 10, maxForce = 100 },
+		}
+
+		local impulse: Shared.MotionOperation = {
+			id = 2,
+			revision = 1,
+			createdAt = now,
+			spec = { kind = "Impulse", impulse = Vector3.xAxis },
+		}
+
+		test.publish({ velocity }, { impulse }, 1, 43)
+		expect(#test.root:GetChildren()).toBe(0)
+		expect(impulses).toBe(0)
+		test.publish({ velocity }, { impulse }, 2, 42)
+		expect(#test.root:GetChildren()).toBe(2)
+		expect(impulses).toBe(1)
+		test.owner:NotifyDomainsChanged({ added = {}, removed = {} })
+		expect(impulses).toBe(1)
+		expect((Runtime.ApplyImpulse(test.owner.view, Vector3.xAxis))).toBe(false)
+		test.publish(nil, nil, 3, 43)
+		expect(#test.root:GetChildren()).toBe(0)
+		test.publish(nil, nil, 4, 42)
+		expect(impulses).toBe(1)
+	end
+)

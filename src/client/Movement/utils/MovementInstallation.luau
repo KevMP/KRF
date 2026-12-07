@@ -20,6 +20,7 @@ local Prediction = require(script.Parent.MovementPrediction)
 type Entry = {
 	actor: ActorTypes.ActorView,
 	model: Model?,
+	character: boolean,
 	physical: Physics.Runtime,
 	reconciliation: Reconciliation.Runtime,
 	projection: Shared.MotionProjection?,
@@ -76,7 +77,6 @@ function Installation.Install(
 			and Actors.IsCurrent(actor)
 			and not Actors.IsInvalidating(actor)
 			and actor:GetModel() ~= nil
-			and actor:GetModel() == ownerPlayer.Character
 	end
 
 	local function detach(actor: ActorTypes.ActorView): ()
@@ -202,6 +202,7 @@ function Installation.Install(
 		local entry: Entry = {
 			actor = actor,
 			model = actor:GetModel(),
+			character = actor:GetModel() == ownerPlayer.Character,
 			physical = physical,
 			reconciliation = reconciliation,
 			projection = nil,
@@ -287,7 +288,7 @@ function Installation.Install(
 	end
 
 	local function localPhysics(actor: ActorTypes.ActorView): (Physics.Runtime?, string?)
-		local entry = attach(actor)
+		local entry = if actor:GetModel() == ownerPlayer.Character then attach(actor) else nil
 
 		if not entry then
 			return nil, "MovementLocalCharacterRequired"
@@ -401,17 +402,21 @@ function Installation.Install(
 
 		stopPrediction = Prediction.Install(catalog, prediction, {
 			Acquire = function(actor)
-				local entry = attach(actor)
+				local entry = if actor:GetModel() == ownerPlayer.Character then attach(actor) else nil
 
 				return if entry then entry.reconciliation else nil
 			end,
 			Find = function(actor)
-				local entry = entries[actor]
+				local entry = if actor:GetModel() == ownerPlayer.Character then entries[actor] else nil
 
 				return if entry then entry.reconciliation else nil
 			end,
 			IsCurrent = function(actor, runtime)
-				return active and eligible(actor) and entries[actor] ~= nil and entries[actor].reconciliation == runtime
+				return active
+					and eligible(actor)
+					and actor:GetModel() == ownerPlayer.Character
+					and entries[actor] ~= nil
+					and entries[actor].reconciliation == runtime
 			end,
 			Wake = function(actor)
 				local entry = entries[actor]
@@ -425,7 +430,7 @@ function Installation.Install(
 
 		characterChanged = ownerPlayer:GetPropertyChangedSignal("Character"):Connect(function()
 			for actor, entry in entries do
-				if not eligible(actor) then
+				if entry.character and actor:GetModel() ~= ownerPlayer.Character then
 					if entry.projection then
 						entry.minimumEpoch = entry.projection.epoch + 1
 					end
@@ -434,6 +439,8 @@ function Installation.Install(
 					entry.reconciliation:Suspend()
 					entry.physical:Clear()
 				end
+
+				entry.character = actor:GetModel() == ownerPlayer.Character
 			end
 
 			for _, actor in Actors.GetAllActorViews() do

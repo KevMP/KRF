@@ -1,0 +1,32 @@
+{
+  "name": "KRF-NPC-Movement-Integration",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "MovementSchemas": {
+        "$path": "../Movement/Schemas.luau"
+      },
+      "Packages": {
+        "$className": "Folder",
+        "KRF": {
+          "$path": "../../../src"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "Movement": {
+        "$className": "Folder",
+        "Server": {
+          "$path": "../Movement/Npc.server.luau"
+        }
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "MovementClient": {
+          "$path": "../Movement/Client.client.luau"
+        }
+      }
+    }
+  }
+}

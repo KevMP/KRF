@@ -3,6 +3,7 @@ local Types = require(script.Parent.types)
 local ReplicationTypes = require(script.Parent.Parent.Replication.types)
 local SharedNetworkingTypes = require(script.Parent.Parent.Parent.shared.Networking.types)
 local ActorTypes = require(script.Parent.Parent.Actor.types)
+local MovementTypes = require(script.Parent.Parent.Movement.types)
 local WireCodec = require(script.Parent.Parent.Parent.shared.Networking.ActorStreamCodec)
 local Streams = require(script.Parent.utils.ActorRecipientStream)
 local Projections = require(script.Parent.utils.ActorRecipientProjection)
@@ -32,6 +33,7 @@ type RuntimeState = {
 	options: Types.ActorAwarenessOptions,
 	connections: { [Player]: Connection },
 	owners: { [ActorTypes.Actor]: Player },
+	motionOwners: { [ActorTypes.Actor]: number },
 	players: { [Player]: ActorTypes.Actor },
 	models: { [Model]: ActorTypes.Actor },
 	projections: Projections.Runtime,
@@ -43,6 +45,12 @@ type RuntimeState = {
 }
 
 type Runtime = typeof(setmetatable({} :: RuntimeState, ActorAwarenessRuntime))
+
+local function motionOwnerId(actor: ActorTypes.Actor): number
+	local movement = actor:GetController("MovementController") :: MovementTypes.InternalMovementController?
+
+	return if movement and movement._getMotionProjection then movement:_getMotionProjection().ownerId else 0
+end
 
 function ActorAwarenessRuntime._measureRecord(self: Runtime, commit: Types.PublicationFilteredCommit): number
 	local cached: number? = self.measuredRecords[commit]
@@ -165,7 +173,13 @@ function ActorAwarenessRuntime._aware(self: Runtime, connection: Connection, act
 			projectedActor: ActorTypes.Actor,
 			player: Player
 		): (number?, Projections.Projection?, string?)
-			return self.projections:Anchor(projectedActor, self.owners[projectedActor] == player)
+			local motionOwner: number = self.motionOwners[projectedActor] or 0
+
+			return self.projections:Anchor(
+				projectedActor,
+				self.owners[projectedActor] == player,
+				if motionOwner ~= 0 and motionOwner == player.UserId then "KRF.Movement" else nil
+			)
 		end,
 		Project = function(
 			projectedActor: ActorTypes.Actor,
@@ -199,6 +213,7 @@ function ActorAwarenessRuntime.OnActorRegistered(self: Runtime, actor: ActorType
 		self.models[actor.model] = actor
 	end
 
+	self.motionOwners[actor] = motionOwnerId(actor)
 	self:RefreshPlayerAssociation(actor)
 
 	for _, connection: Connection in self.connections do
@@ -255,6 +270,7 @@ function ActorAwarenessRuntime.OnActorUnregistering(self: Runtime, actor: ActorT
 	end
 
 	self.owners[actor] = nil
+	self.motionOwners[actor] = nil
 	self.projections:Forget(actor)
 
 	if actor.model ~= nil and self.models[actor.model] == actor then
@@ -378,6 +394,7 @@ function ActorAwarenessRuntime.Destroy(self: Runtime): ()
 	table.clear(self.disconnects)
 	table.clear(self.actorRemovedObservers)
 	table.clear(self.owners)
+	table.clear(self.motionOwners)
 	table.clear(self.players)
 	table.clear(self.models)
 	self.projections:Destroy()
@@ -427,6 +444,7 @@ function ActorAwarenessRuntime.new(
 		backlog = backlog,
 		connections = connections,
 		owners = {},
+		motionOwners = {},
 		players = {},
 		models = {},
 		projections = Projections.new(publication, catalog, codec),
@@ -490,7 +508,17 @@ function ActorAwarenessRuntime.new(
 				return
 			end
 
-			local public: Types.PublicationFilteredCommit = self.projections:PublicCommit(commit)
+			local previousMotionOwner: number = self.motionOwners[commit.actor] or 0
+			local currentMotionOwner: number = motionOwnerId(commit.actor)
+
+			self.motionOwners[commit.actor] = currentMotionOwner
+
+			local public: Types.PublicationFilteredCommit = self.projections:FilterCommit(commit)
+
+			local motion: Types.PublicationFilteredCommit = if currentMotionOwner ~= 0
+					and self.owners[commit.actor] == nil
+				then self.projections:FilterCommit(commit, "KRF.Movement")
+				else public
 
 			local owner: Types.PublicationFilteredCommit =
 				table.freeze({ sequence = commit.sequence, patches = commit.patches, events = commit.events })
@@ -502,10 +530,26 @@ function ActorAwarenessRuntime.new(
 					continue
 				end
 
+				-- Ownership changes alter private domain membership, so replace the baseline
+				-- for both recipients rather than sending a patch into an absent domain.
+				if
+					previousMotionOwner ~= currentMotionOwner
+					and (
+						(previousMotionOwner ~= 0 and connection.player.UserId == previousMotionOwner)
+						or (currentMotionOwner ~= 0 and connection.player.UserId == currentMotionOwner)
+					)
+				then
+					stream:ResetRecovery()
+					stream:Capture()
+					continue
+				end
+
 				local projected: Types.PublicationFilteredCommit = if self.owners[commit.actor]
 						== connection.player
 					then owner
-					else public
+					else if currentMotionOwner ~= 0 and connection.player.UserId == currentMotionOwner
+						then motion
+						else public
 
 				if
 					connection.egress.scope == nil
