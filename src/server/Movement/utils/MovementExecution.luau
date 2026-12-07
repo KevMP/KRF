@@ -11,7 +11,7 @@ local Ownership = require(script.Parent.MovementOwnership)
 
 export type ExecutionPlatform = {
 	ResolveOwner: () -> Player?,
-	ResolveCharacterOwner: () -> Player?,
+	ResolveCharacterOwner: typeof(Ownership.ResolveCharacterOwner),
 	Assign: (BasePart, Player) -> (),
 	IsReady: (BasePart, Player) -> boolean,
 	Observe: ((Model) -> ()) -> () -> (),
@@ -45,9 +45,7 @@ function Execution.new(actor: ActorTypes.Actor, platform: ExecutionPlatform?): R
 			ResolveOwner = function()
 				return Ownership.ResolveOwner(actor, nil, physical.root)
 			end,
-			ResolveCharacterOwner = function()
-				return Ownership.ResolveCharacterOwner(actor)
-			end,
+			ResolveCharacterOwner = Ownership.ResolveCharacterOwner,
 			Assign = Ownership.Assign,
 			IsReady = Ownership.IsReady,
 			Observe = Ownership.Observe,
@@ -83,7 +81,7 @@ function Execution.new(actor: ActorTypes.Actor, platform: ExecutionPlatform?): R
 		end,
 		Ready = ready,
 		ValidateActivation = function(actionId: string, sequenceId: number): boolean
-			if native.ResolveCharacterOwner() == nil then
+			if native.ResolveCharacterOwner(actor) == nil then
 				return false
 			end
 
@@ -101,20 +99,7 @@ function Execution.new(actor: ActorTypes.Actor, platform: ExecutionPlatform?): R
 		end,
 	})
 
-	local self: Runtime = setmetatable({
-		actor = actor,
-		physical = physical,
-		intent = intent,
-		destroyed = false,
-		disconnect = function() end,
-		connections = {},
-		partConnections = {},
-		step = nil,
-		lastStep = 0,
-		marked = nil,
-		resolveOwner = resolveOwner,
-		refreshOwnership = function() end,
-	}, Execution)
+	local self: Runtime
 
 	local function refreshOwnership(): ()
 		if self.destroyed then
@@ -147,6 +132,23 @@ function Execution.new(actor: ActorTypes.Actor, platform: ExecutionPlatform?): R
 		end
 	end
 
+	local state: State = {
+		actor = actor,
+		physical = physical,
+		intent = intent,
+		destroyed = false,
+		disconnect = function() end,
+		connections = {},
+		partConnections = {},
+		step = nil,
+		lastStep = 0,
+		marked = nil,
+		resolveOwner = resolveOwner,
+		refreshOwnership = refreshOwnership,
+	}
+
+	self = setmetatable(state, Execution)
+
 	local function assign(): ()
 		if self.destroyed then
 			return
@@ -156,14 +158,12 @@ function Execution.new(actor: ActorTypes.Actor, platform: ExecutionPlatform?): R
 		local root: BasePart? = physical:Resolve(nil, true)
 
 		-- NPC ownership belongs to the game/engine; only Characters are assigned here.
-		if player and root and native.ResolveCharacterOwner() == player then
+		if player and root and native.ResolveCharacterOwner(actor) == player then
 			pcall(native.Assign, root, player)
 		end
 
 		refreshOwnership()
 	end
-
-	self.refreshOwnership = refreshOwnership
 
 	self.disconnect = native.Observe(function(model: Model): ()
 		if model == actor.model then
