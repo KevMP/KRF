@@ -12,7 +12,7 @@ To create the project itself, run `npm create krf@latest`, or follow [Create a K
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Opens the place in Studio, serves source through Rojo, and captures each Studio save into source; see [World](./world) |
+| `npm run dev` | Opens the place in Studio, live-syncs code and packages, and captures mapped folders on save. See [World](./world) |
 | `npm run build` | Builds a place file with Rojo |
 | `npm run check` | Checks formatting, lint and Luau types without formatting source; refreshes type-analysis artifacts |
 | `npm run format` | Formats source and tests |
@@ -29,7 +29,7 @@ Pass workflow options after `--`:
 | Option | Applies to |
 | --- | --- |
 | `--no-open` | `dev`: serve without opening Studio |
-| `--no-syncback` | `dev`: don't sync Studio saves back into source |
+| `--no-syncback` | `dev`: serve all mapped folders and disable capture |
 | `--port <port>` | `dev`: integer from 1 to 65535; default 34872; a busy port fails rather than replacing another server |
 | `--place <file>` | Hybrid `dev`: select the world place |
 | `--studio-path <path>` | Studio workflows: explicit executable path |

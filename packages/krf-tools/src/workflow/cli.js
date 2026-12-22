@@ -45,7 +45,7 @@ function buildProgram(io, onSelect) {
 		.command("dev")
 		.description("Build the place, serve it with Rojo and open it in Roblox Studio")
 		.option("--no-open", "serve without opening Roblox Studio")
-		.option("--no-syncback", "do not sync the world back into source files when Studio saves the place")
+		.option("--no-syncback", "serve all mapped folders from disk and disable capture on Studio saves")
 		.option(...STUDIO_PATH)
 		.option("--port <port>", "the rojo serve port (default: 34872)")
 		.option("--place <place>", "a named Full place (default: krf.startPlace), or the Studio file for a Hybrid project")

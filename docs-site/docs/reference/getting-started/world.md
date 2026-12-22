@@ -6,7 +6,7 @@ title: World
 
 You built part of your game in Roblox Studio and now want it in Git, so a teammate who clones the repository gets the same game from `npm run build`. In a Full project that happens when you save: while `npm run dev` is running, every save in Studio is synced back into source files you can review and commit.
 
-The direction matters. `npm run dev` and `npm run build` move source into Studio and into place files. Syncback goes the other way, from the place you saved back into source. It is Rojo's `rojo syncback`, run by `npm run dev` after each save or by `npm run world:syncback` when you ask.
+The build loads the world from disk. During capture, Rojo live-syncs code and packages. Studio owns the captured folders, so the files written by a save never come back as extra instances.
 
 ## Save in Studio
 
@@ -27,7 +27,7 @@ Review the changes with `git diff` when you're ready, and commit them. Syncback 
 
 Studio content becomes `.model.json` files, scripts become `.luau` files and folders become directories, so a moved part shows up as a changed `CFrame` in the diff. Settings of the services themselves, such as Lighting's Technology or Workspace's Gravity, go into `default.project.json`, which is where Rojo keeps them. References such as `Model.PrimaryPart` or `ObjectValue.Value` are saved as a pair of attributes, `Rojo_Id` on the target and `Rojo_Target_PrimaryPart` on the instance that points at it, named after the target's place path, like `Workspace/Arena/Floor`. Saving again without changes captures nothing.
 
-While `dev` runs, a save is skipped if a captured file changed on disk since the last capture, for example because you edited it by hand or checked out another branch. Studio already has that change if it's connected to Rojo, so saving again captures normally. The first capture of a session copies the files it replaces to `build/krf/` when the project has no Git repository or has uncommitted changes in `world/`.
+If a captured file changes on disk during development, capture pauses to protect the edit. Saving again won't import it. In Full mode, preserve any Studio work separately, close the place, then restart `npm run dev` to rebuild. An already open place skips the rebuild, so saving it after a pull can overwrite the incoming changes. For Hybrid, follow the [import steps below](#hybrid-projects). The first capture of a session copies the files it replaces to `build/krf/` when the project has no Git repository or has uncommitted changes in `world/`.
 
 ## Sync back without dev
 
@@ -49,7 +49,7 @@ Code and installed packages are listed in `syncbackRules.ignoreTrees` in `defaul
 
 A saved place can leave out a service that has nothing in it. The capture then leaves that service's folder as it was and says so: `Not in the saved place, so left as they were: Teams`. Services that only exist while the game runs, such as Players, aren't mapped.
 
-`npm run dev` keeps live sync from deleting what you build in Studio, because every mapped service is marked `$ignoreUnknownInstances`. Instances already captured are owned by their files, though, so if the Rojo plugin reconnects before a save is captured, it offers to reset changes made to them in Studio. Save first, or reject that change in the plugin.
+When capture is disabled or can't start, Rojo serves all mapped folders. Review the plugin's proposed changes before accepting them, especially if the place contains unsaved edits.
 
 ## Hybrid projects
 
@@ -66,7 +66,9 @@ Add an `Arenas` folder to the tree in both `default.project.json`, which `npm ru
 
 In `start-place.project.json`, Workspace already holds the starter Baseplate and SpawnLocation; add `Arenas` next to them. Then create the folder with an empty `world/Workspace/Arenas/.gitkeep` file, so Git keeps it while it has nothing else in it.
 
-Run `npm run dev` so Rojo creates the empty Arenas folder in your place, then build your arena models inside it and save. `dev` captures the save, or run `npm run world:syncback -- --input <name>.rbxl` yourself. Only what's inside Arenas is written; everything else in Workspace stays Studio-owned, and live sync leaves it alone. The command refuses to run if a captured tree is missing from `start-place.project.json`, because `npm run build` would then not include it.
+A new place gets Arenas from the build. For an existing place, run `npm run dev -- --no-syncback`, connect Rojo, review the changes and save the place. Repeat this after pulling changes to Arenas. Hybrid never rebuilds an existing place, so restarting normal development alone won't load those files.
+
+Restart `npm run dev` with capture enabled, reconnect, build inside Arenas and save. Only what's inside Arenas is written; everything else in Workspace stays Studio-owned, and live sync leaves it alone. The command refuses to run if a captured tree is missing from `start-place.project.json`, because `npm run build` would then not include it.
 
 Keep the mapped folder itself plain. In a Hybrid project the capture never edits the project files, so an attribute you set on Arenas itself stays in the place, and the capture lists it as not captured. Put that data on the models inside it.
 
@@ -84,7 +86,7 @@ The command checks everything it can before it writes, and a refusal leaves your
 | `uncommitted changes` | Commit or stash your work in the captured folders first. `--allow-dirty` captures anyway after copying the current files to `build/krf/` |
 | `outside the captured folders` | Rojo would write a file that isn't under a captured folder. Map that content to a folder under `world/`, and list any code it holds in `syncbackRules.ignoreTrees` |
 | `is duplicated in the place file` | Two siblings under a mapped tree share a name; rename one in Studio and save |
-| `present only in a project file` | The place lacks an instance the project declares. Check `--input`, or run `npm run dev` once so Rojo creates it |
+| `present only in a project file` | The place lacks an instance the project declares. Check `--input`, or connect with `npm run dev -- --no-syncback` and save the updated place |
 
 Newer Studio builds save properties that the pinned Rojo doesn't know, so Rojo can't tell they're at their defaults. New projects list the ones we've seen, such as `SerializedOverrides`, in `syncbackRules.ignoreProperties`. If a captured file gains a property you never set, add its name there under `Instance` or under its class, and capture again.
 
@@ -100,7 +102,7 @@ Terrain, unions and other CSG parts, MeshPart geometry and other content that is
 
 | Option | Applies to |
 | --- | --- |
-| `--no-syncback` | `dev`: don't sync back when Studio saves the place |
+| `--no-syncback` | `dev`: serve all mapped folders and disable capture |
 | `--input <place>` | `world:syncback`: the `.rbxl` or `.rbxlx` file saved from Studio; default `<name>.rbxl` |
 | `--dry-run` | `world:syncback`: list Rojo's planned writes and removals without writing |
 | `--allow-dirty` | `world:syncback`: capture even with uncommitted changes in the captured folders, after backing them up under `build/krf/` |

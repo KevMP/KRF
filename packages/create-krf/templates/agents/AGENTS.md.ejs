@@ -25,7 +25,7 @@ This Roblox game uses KRF as its primary framework. For any gameplay work, use t
 - The world lives in `<%= name %>.rbxl`, which isn't in Git. Only code and packages are.
 - Don't write world content into source. When a feature needs parts or models, build them from code at runtime or tell the user what to build in Studio.
 <% } else { -%>
-- World content is stored as Rojo files in `world/`<% if (options.places) { %>, with a folder for each place<% } %>. `npm run dev` syncs it into Studio, and each Studio save is captured back into `world/`.
+- World content is stored as Rojo files in `world/`<% if (options.places) { %>, with a folder for each place<% } %>. The build loads the world. During `npm run dev`, Rojo syncs code and packages while Studio saves write the world back to disk. Close the place and restart development after pulling world changes.
 - Studio work that hasn't been saved and captured isn't in source, so it won't be built or published.
 <% } -%>
 

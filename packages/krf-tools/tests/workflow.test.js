@@ -37,6 +37,17 @@ function capture() {
 	return Object.assign(io, { stdout: (text) => (io.out += text), stderr: (text) => (io.err += text) });
 }
 
+function devOutput() {
+	const io = capture();
+	const { promise, resolve } = Promise.withResolvers();
+	const stdout = io.stdout;
+	io.stdout = (text) => {
+		stdout(text);
+		if (text.includes("Press Ctrl+C")) resolve();
+	};
+	return { io, ready: promise };
+}
+
 function fakeChild() {
 	const child = new EventEmitter();
 	child.stdout = new EventEmitter();
@@ -164,9 +175,9 @@ test("npm run dev builds a Full place, serves it and stops only Rojo on Ctrl+C",
 			if (command === "rojo") setImmediate(() => child.stdout.emit("data", Buffer.from(`Rojo server listening:\n  Port:    \x1b[32m${args[3]}\x1b[0m\n`)));
 		},
 	});
-	const io = capture();
+	const { io, ready } = devOutput();
 	const running = runWorkflow(["dev", "--no-open", "--port", String(port)], { cwd: root, ...io }, fake.system);
-	await new Promise((resolve) => setTimeout(resolve, 50));
+	await Promise.race([ready, running]);
 	assert.match(io.out, new RegExp(`Rojo is serving default\\.project\\.json on localhost:${port}`));
 	fake.interrupt();
 	assert.equal(await running, ExitCode.ok);
@@ -178,11 +189,16 @@ test("npm run dev builds a Full place, serves it and stops only Rojo on Ctrl+C",
 });
 
 function namedDevProject(t) {
-	const tree = { $className: "DataModel", Workspace: { $className: "Workspace", $path: "../world/Dungeon" } };
+	const tree = {
+		$className: "DataModel",
+		Workspace: { $className: "Workspace", $path: "../world/Dungeon", $properties: { Gravity: 150 }, Code: { $path: "../src" } },
+		ReplicatedStorage: { $className: "ReplicatedStorage", Packages: { $path: "../Packages" } },
+	};
+	const syncbackRules = { ignoreTrees: ["Workspace/Code", "ReplicatedStorage/Packages"] };
 	const root = project(t, { files: {
 		"package.json": JSON.stringify({ name: "my-game", krf: { startPlace: "lobby" } }),
 		"places/lobby.project.json": JSON.stringify({ name: "lobby", tree: { $className: "DataModel" } }),
-		"places/dungeon.project.json": JSON.stringify({ name: "dungeon", tree }),
+		"places/dungeon.project.json": JSON.stringify({ name: "dungeon", tree, syncbackRules, globIgnorePaths: ["../src/**/*.spec.luau"] }),
 		"world/Dungeon/.gitkeep": "",
 	} });
 	fs.unlinkSync(path.join(root, "default.project.json"));
@@ -226,15 +242,9 @@ test("npm run dev opens only the start place of a named set", async (t) => {
 			else setImmediate(() => child.emit("exit", 0));
 		},
 	});
-	const io = capture();
-	const { promise, resolve } = Promise.withResolvers();
-	const stdout = io.stdout;
-	io.stdout = (text) => {
-		stdout(text);
-		if (text.includes("Press Ctrl+C")) resolve();
-	};
+	const { io, ready } = devOutput();
 	const running = runWorkflow(["dev", "--studio-path", studio, "--no-syncback", "--port", String(port)], { cwd: root, ...io }, fake.system);
-	await Promise.race([promise, running]);
+	await Promise.race([ready, running]);
 	fake.interrupt();
 	assert.equal(await running, ExitCode.ok);
 	assert.deepEqual(fake.calls.spawn, [
@@ -255,19 +265,25 @@ test("npm run dev -- --place uses only that place and its mapped capture roots",
 		watched.push(directory);
 		return { close: () => watched.push("closed") };
 	};
-	const io = capture();
-	const { promise, resolve } = Promise.withResolvers();
-	const stdout = io.stdout;
-	io.stdout = (text) => {
-		stdout(text);
-		if (text.includes("Press Ctrl+C")) resolve();
-	};
+	const { io, ready } = devOutput();
 	const running = runWorkflow(["dev", "--no-open", "--place", "dungeon", "--port", String(port)], { cwd: root, ...io }, fake.system);
-	await Promise.race([promise, running]);
+	await Promise.race([ready, running]);
 	assert.match(io.out, /Saving build\/krf\/dev\/dungeon\.rbxl in Studio captures world\/Dungeon/);
+	const file = path.join(root, fake.calls.spawn[0][2]);
+	const served = JSON.parse(fs.readFileSync(file, "utf8"));
+	assert.equal(served.name, "dungeon");
+	assert.deepEqual(served.tree.Workspace, {
+		$className: "Workspace",
+		$ignoreUnknownInstances: true,
+		$properties: { Gravity: 150 },
+		Code: { $path: "../../../src" },
+	});
+	assert.equal(served.tree.ReplicatedStorage.Packages.$path, "../../../Packages");
+	assert.deepEqual(served.globIgnorePaths, ["../../../src/**/*.spec.luau"]);
+	assert.equal(fake.calls.spawnSync[0][2], path.join(root, "places", "dungeon.project.json"));
 	fake.interrupt();
 	assert.equal(await running, ExitCode.ok);
-	assert.deepEqual(fake.calls.spawn, [["rojo", "serve", path.join("places", "dungeon.project.json"), "--port", String(port)]]);
+	assert.equal(fs.existsSync(file), false);
 	assert.deepEqual(watched, [path.join(root, "build", "krf", "dev"), "closed"]);
 });
 
@@ -276,14 +292,55 @@ test("npm run dev creates a Hybrid place once and never rebuilds it", async (t) 
 	const port = await freePort();
 	for (const expected of [/Created my-game\.rbxl from start-place\.project\.json/, /Using your Studio place my-game\.rbxl; npm run dev never rebuilds it/]) {
 		const fake = fakeSystem({ onSpawn: (command, args, child) => setImmediate(() => child.stdout.emit("data", Buffer.from(`Port: ${args[3]}\n`))) });
-		const io = capture();
+		const { io, ready } = devOutput();
 		const running = runWorkflow(["dev", "--no-open", "--port", String(port)], { cwd: root, ...io }, fake.system);
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		await Promise.race([ready, running]);
 		fake.interrupt();
 		assert.equal(await running, ExitCode.ok);
 		assert.match(io.out, expected);
 	}
 	assert.equal(fs.readFileSync(path.join(root, "my-game.rbxl"), "utf8"), "place");
+});
+
+test("Hybrid dev leaves captured folders in Studio and serves the original mappings if watching fails", async (t) => {
+	const config = JSON.stringify({
+		name: "my-game",
+		tree: {
+			$className: "DataModel",
+			Workspace: { $className: "Workspace", Arenas: { $path: "maps" }, Static: { $path: "world/Static" } },
+		},
+		syncbackRules: { ignoreTrees: ["Workspace/Static"] },
+	});
+	const root = project(t, { hybrid: true, files: {
+		"default.project.json": config, "start-place.project.json": config, "maps/.gitkeep": "", "my-game.rbxl": "existing",
+	} });
+	for (const available of [true, false]) {
+		const port = await freePort();
+		const io = capture();
+		let served;
+		const fake = fakeSystem({
+			onSync: () => ({ status: 0, stdout: "Rojo 7.8.0" }),
+			onSpawn: (_, args, child) => setImmediate(() => {
+				child.stdout.emit("data", Buffer.from(`Port: ${args[3]}\n`));
+				served = JSON.parse(fs.readFileSync(path.join(root, args[1]), "utf8"));
+				setImmediate(fake.interrupt);
+			}),
+		});
+		fake.system.watch = () => {
+			if (!available) throw new Error("watch unavailable");
+			return { close() {} };
+		};
+		const running = runWorkflow(["dev", "--no-open", "--port", String(port)], { cwd: root, ...io }, fake.system);
+		assert.equal(await running, ExitCode.ok, io.err);
+		if (available) {
+			assert.match(io.out, /Captured folders do not sync from disk.*--no-syncback/);
+			assert.deepEqual(served.tree.Workspace, { $className: "Workspace", $ignoreUnknownInstances: true, Static: { $path: "../../../world/Static" } });
+		} else {
+			assert.match(io.out, /watch unavailable/);
+			assert.equal(fake.calls.spawn[0][2], "default.project.json");
+		}
+		assert.equal(fs.readFileSync(path.join(root, "default.project.json"), "utf8"), config);
+	}
 });
 
 test("npm run dev refuses a busy port, --place in Full mode and a missing Hybrid place", async (t) => {
@@ -327,16 +384,20 @@ test("npm run dev captures Studio saves of mapped world folders unless --no-sync
 			watched.push(directory);
 			return { close: () => watched.push("closed") };
 		};
-		const io = capture();
+		const { io, ready } = devOutput();
+		fake.system.platform = "linux";
+		fs.writeFileSync(path.join(root, "my-game.rbxl.lock"), "");
 		const running = runWorkflow(["dev", "--no-open", "--port", String(port), ...flags], { cwd: root, ...io }, fake.system);
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		await Promise.race([ready, running]);
 		fake.interrupt();
 		assert.equal(await running, ExitCode.ok, io.err);
 		if (expected === undefined) {
+			assert.equal(fake.calls.spawn[0][2], "default.project.json");
 			assert.deepEqual(watched, []);
-			assert.doesNotMatch(io.out, /captures/);
+			assert.doesNotMatch(io.out, /captures|overwrite world files/);
 		} else {
 			assert.match(io.out, expected);
+			assert.match(io.out, /Saving could overwrite world files/);
 			assert.deepEqual(watched, [root, "closed"]);
 		}
 	}

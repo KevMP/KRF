@@ -26,20 +26,22 @@ function needsBackup(system, project, paths) {
 	return !state.available || state.changed.length > 0 || state.ignored.length > 0;
 }
 
-export function startAutoCapture(system, project, place, io, { settleMs = SAVE_SETTLE_MS, watch = fs.watch } = {}) {
+export function startAutoCapture(system, project, place, io, { settleMs = SAVE_SETTLE_MS, watch = fs.watch, onDeclaredChange } = {}) {
 	let scope;
+	let paths;
+	let known;
 	try {
 		scope = readCaptureScope(project);
 		assertRojoSupportsSyncback(system, project);
+		paths = capturePaths(project, scope);
+		known = readFiles(project, paths);
 	} catch (error) {
-		if (!(error instanceof KrfToolError)) throw error;
+		if (!(error instanceof KrfToolError) && !error.code) throw error;
 		io.stdout(`Saving in Studio does not capture the world: ${error.message}\n`);
 		return OFF;
 	}
 
 	const input = { place, shown: path.relative(project.root, place).split(path.sep).join("/") };
-	const paths = capturePaths(project, scope);
-	let known = readFiles(project, paths);
 	let firstCapture = true;
 	let timer;
 	let lastState = fileState(place);
@@ -50,8 +52,10 @@ export function startAutoCapture(system, project, place, io, { settleMs = SAVE_S
 		const edited = compareFiles(known, current);
 		const outside = [...edited.created, ...edited.changed, ...edited.removed];
 		if (outside.length > 0) {
-			known = current;
-			io.stdout(`Studio saved ${input.shown}, but ${outside.length === 1 ? outside[0] : `${outside.length} captured files`} changed on disk since the last capture, so this save was not captured. If Studio is connected to Rojo it already has those changes; save again to capture.\n`);
+			const recovery = project.mode === "full"
+				? "Close the stale place and restart npm run dev to rebuild from disk."
+				: "Restart with npm run dev -- --no-syncback, connect Rojo and save the updated place before resuming capture.";
+			io.stdout(`Studio saved ${input.shown}, but ${outside.length === 1 ? outside[0] : `${outside.length} captured files`} changed on disk since the last capture, so this save was not captured. Rojo does not send captured files to Studio. ${recovery}\n`);
 			return;
 		}
 
@@ -68,6 +72,7 @@ export function startAutoCapture(system, project, place, io, { settleMs = SAVE_S
 		io.stdout(`Studio saved ${input.shown}; capturing it.\n`);
 		try {
 			const result = applyCapture(system, project, scope, input, plan, { before: current, backup });
+			if (result.declaredWritten) onDeclaredChange?.();
 			reportCapture(io, project, scope, plan, result);
 			if (backup !== undefined) io.stdout(`The files as they were before this session's first capture are in ${backup}.\n`);
 		} finally {
@@ -104,12 +109,19 @@ export function startAutoCapture(system, project, place, io, { settleMs = SAVE_S
 		timer = setTimeout(settle, settleMs);
 	};
 
-	const watcher = watch(path.dirname(place), (event, file) => {
-		if (file === null || file === undefined || path.basename(String(file)) === path.basename(place)) schedule();
-	});
+	let watcher;
+	try {
+		watcher = watch(path.dirname(place), (event, file) => {
+			if (file === null || file === undefined || path.basename(String(file)) === path.basename(place)) schedule();
+		});
+	} catch (error) {
+		io.stdout(`Saving in Studio does not capture the world: ${error.message}\n`);
+		return OFF;
+	}
 	io.stdout(`Saving ${input.shown} in Studio captures ${topLevelPaths(scope.roots).length === 1 ? topLevelPaths(scope.roots)[0] : "the mapped world folders"} automatically; npm run dev -- --no-syncback turns this off.\n`);
 
 	return {
+		scope,
 		stop() {
 			stopped = true;
 			if (timer !== undefined) clearTimeout(timer);

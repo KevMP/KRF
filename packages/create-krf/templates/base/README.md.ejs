@@ -10,13 +10,15 @@ npm run dev
 ```
 
 <% if (options.places) { -%>
-`npm run dev` builds the start place, opens it in Roblox Studio and serves it with Rojo. Connect the Rojo plugin, then press Play. Saving captures that place into `world/<place>/` and `places/<place>.project.json`. All places share `src/`. Commit `wally.lock`.
+`npm run dev` builds the start place, opens it in Roblox Studio and live-syncs code and packages with Rojo. Connect the Rojo plugin, then press Play. Saving captures that place into `world/<place>/` and `places/<place>.project.json`. All places share `src/`. Commit `wally.lock`.
 
 Run `npm run dev -- --place <name>` to work on another place or `npm run build` to build every place without opening Studio. `krf.startPlace` in `package.json` selects the start place for setup, typechecking and Studio tests. Run `npm run sourcemap` to refresh VS Code's map after changing the start place.
 <% } else { -%>
-`npm run dev` opens `<%= name %>.rbxl` in Roblox Studio and serves the project with Rojo. Connect the Rojo plugin, then press Play. Commit `wally.lock`.
+`npm run dev` opens `<%= name %>.rbxl` in Roblox Studio and live-syncs code and packages with Rojo. Connect the Rojo plugin, then press Play. Commit `wally.lock`.
 <% } -%>
 <% if (options.mode === "full") { -%>
+
+The build loads the world from disk. During capture, edit the world in Studio. If you pull world changes, close the place and restart `npm run dev` before saving so the build picks them up.
 
 <% if (!options.places) { -%>
 While `npm run dev` runs, saving in Studio captures your world into `world/` and `default.project.json`. Review and commit those changes like code. See [World](https://kevmp.github.io/KRF/reference/getting-started/world).
@@ -26,7 +28,7 @@ For a [game with named places](https://kevmp.github.io/KRF/reference/getting-sta
 <% } -%>
 <% if (options.mode === "hybrid") { -%>
 
-This is a Hybrid project: Rojo syncs `src` and `Packages`, and `<%= name %>.rbxl` owns the world. Save your world in it; `npm run dev` creates it once and never rebuilds it. To keep part of the world in Git, [opt a folder in](https://kevmp.github.io/KRF/reference/getting-started/world#hybrid-projects).
+This is a Hybrid project: Rojo syncs `src` and `Packages`, and `<%= name %>.rbxl` owns the world. Save your world in it; `npm run dev` creates it once and never rebuilds it. To keep part of the world in Git, [opt a folder in](https://kevmp.github.io/KRF/reference/getting-started/world#hybrid-projects). To load an opted-in folder from disk, run `npm run dev -- --no-syncback`, connect Rojo, review and save the place, then restart normal development.
 <% } -%>
 <% if (options.agents) { -%>
 
@@ -47,7 +49,7 @@ Use [the cloud guide](https://kevmp.github.io/KRF/reference/getting-started/clou
 
 | Script | Does |
 | --- | --- |
-| `npm run dev` | Builds and opens the place in Studio, serves it with Rojo and captures Studio saves; `-- --no-open` only serves, `-- --no-syncback` skips them |
+| `npm run dev` | Builds and opens the place in Studio, syncs code and packages, and captures mapped folders on save. `-- --no-open` skips opening Studio. `-- --no-syncback` serves all mappings and disables capture. |
 <% if (options.mode === "hybrid") { -%>
 | `npm run build` | Builds `build/<%= name %>.rbxl` from the starter world, without touching your place |
 <% } else if (options.places) { -%>

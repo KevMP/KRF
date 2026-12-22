@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { startAutoCapture } from "../src/world/watch.js";
-import { readLocalProject } from "../src/workflow/project.js";
+import { readLocalProject, writeServeProject } from "../src/workflow/project.js";
 
 const RULES = { ignoreTrees: ["ServerScriptService/Game"] };
 const FULL = {
@@ -36,7 +36,7 @@ function project(t, tree = FULL) {
 	return root;
 }
 
-function harness(root, { fail = false } = {}) {
+function harness(root, { fail = false, settings, onDeclaredChange } = {}) {
 	const io = { out: "", err: "" };
 	let listener;
 	let closed = false;
@@ -51,6 +51,12 @@ function harness(root, { fail = false } = {}) {
 				return { status: 0, stdout: saved === "saved 0" ? "" : `Writing ${path.join(root, "world/Workspace/Arena.model.json")}\n`, stderr: "" };
 			}
 			if (fail) return { status: 1, stdout: "", stderr: "[ERROR rojo] the place file is truncated" };
+			if (settings) {
+				const capture = JSON.parse(fs.readFileSync(args[1], "utf8"));
+				assert.ok(capture.tree.Workspace.$path);
+				Object.assign(capture.tree.Workspace, settings);
+				fs.writeFileSync(args[1], JSON.stringify(capture));
+			}
 			captures += 1;
 			fs.writeFileSync(path.join(root, "world/Workspace/Arena.model.json"), `{\n  "className": "Model",\n  "attributes": {\n    "Saves": ${captures}.0\n  }\n}`);
 			return { status: 0, stdout: "", stderr: "" };
@@ -61,7 +67,7 @@ function harness(root, { fail = false } = {}) {
 		listener = callback;
 		return { close: () => (closed = true) };
 	};
-	const started = startAutoCapture(system, readLocalProject(root), path.join(root, "my-game.rbxl"), { stdout: (text) => (io.out += text), stderr: (text) => (io.err += text) }, { settleMs: SETTLE_MS, watch });
+	const started = startAutoCapture(system, readLocalProject(root), path.join(root, "my-game.rbxl"), { stdout: (text) => (io.out += text), stderr: (text) => (io.err += text) }, { settleMs: SETTLE_MS, watch, onDeclaredChange });
 	return {
 		io,
 		started,
@@ -100,6 +106,22 @@ test("each Studio save is captured once, after the file settles", async (t) => {
 	assert.equal(watcher.captures(), 2, "no capture runs after dev stops");
 });
 
+test("a save refreshes declared properties and attributes for reconnects without serving the captured path", async (t) => {
+	const root = project(t);
+	const local = readLocalProject(root);
+	const settings = { $properties: { Gravity: 170 }, $attributes: { Season: "Winter" } };
+	const refresh = () => writeServeProject({}, local, watcher.started.scope, root);
+	const watcher = harness(root, { settings, onDeclaredChange: refresh });
+	t.after(() => watcher.started.stop());
+	const file = refresh();
+	await watcher.save("saved 1");
+	assert.equal(watcher.io.err, "");
+	assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).tree.Workspace, {
+		$className: "Workspace", $ignoreUnknownInstances: true, ...settings,
+	});
+	assert.equal(JSON.parse(fs.readFileSync(local.codeProject, "utf8")).tree.Workspace.$path, "world/Workspace");
+});
+
 test("a save after captured files changed on disk is skipped, so hand edits are never overwritten", async (t) => {
 	const root = project(t);
 	const watcher = harness(root);
@@ -111,7 +133,8 @@ test("a save after captured files changed on disk is skipped, so hand edits are 
 	assert.equal(fs.readFileSync(path.join(root, "world/Workspace/Hand.model.json"), "utf8"), "{}");
 
 	await watcher.save("saved 2");
-	assert.equal(watcher.captures(), 1, "the next save captures again");
+	assert.equal(watcher.captures(), 0, "another save must not overwrite files Studio never received");
+	assert.match(watcher.io.out, /restart npm run dev to rebuild from disk/);
 });
 
 test("a failed capture is reported and later saves are still captured", async (t) => {
