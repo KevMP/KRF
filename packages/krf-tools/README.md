@@ -14,6 +14,12 @@ See [Project tools](https://kevmp.github.io/KRF/reference/getting-started/projec
 `create*` scripts, their options, result statuses and exit codes. Each release generates code for the `kevmp/krf` versions
 in `SUPPORTED_KRF_VERSIONS`.
 
+During `npm run dev`, Rojo live-syncs code and packages. The initial build includes the world.
+While capture is active, Studio owns captured folders and saves them to disk. If you pull
+world changes, close the Full place and restart development to rebuild it. For an existing
+Hybrid place, run `npm run dev -- --no-syncback`, connect Rojo, review the changes and save
+before restarting capture. This flag also restores live sync for all mapped folders.
+
 For Movement prediction definitions, run `npm run createMovementPrediction -- --action-id Dash --yes`.
 Use `--motion Impulse|Velocity|Force|Position` to select a descriptor example. The generated callback returns
 `nil` until implemented, and its Action-ID-keyed map is wired through `Client.Init.movementPredictions`.
